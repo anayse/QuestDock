@@ -1,3 +1,4 @@
+from questdock.flat_entry import FlatEntry
 from questdock.dark_combobox import DarkCombobox
 """Saved task types and daily planning rules, independent of display names."""
 DEFAULT_NAMES=['每日任务','剧情任务','科研','支线探索','每周任务']
@@ -58,17 +59,18 @@ def update_type(data,old,name,automatic):
 class TypeUI:
     def type_names(self):return [t['name'] for t in migrate_types(self.data)]
 
-    def type_settings(self):
+    def type_settings(self,embedded=False):
+        if not embedded:return self.open_settings('任务类型')
         import tkinter as tk
-        result=self.modal('任务类型','自动加入今日与每日重置是独立规则；改名不会改变重置规则。',450)
+        result=self.settings_form('任务类型','自动加入今日与每日重置是独立规则；改名不会改变重置规则。',450)
         if not result:return
         dialog,body=result
         for item in migrate_types(self.data):
-            row=tk.Frame(body,bg='#141925');row.pack(fill='x',pady=6)
+            row=tk.Frame(body,bg='#191f2e',padx=12,pady=12);row.pack(fill='x',pady=(0,8))
             label=item['name']+'  ·  '+('自动加入今日' if item['auto_today'] else '手动加入今日')
             if item.get('reset_daily'):label+='\n每日重置进度'
             elif item.get('reset_weekly'):label+='\n每周一重置进度'
-            tk.Label(row,text=label,bg='#141925',fg='#eef0fa',anchor='w',justify='left',wraplength=250).pack(side='left')
+            tk.Label(row,text=label,bg='#191f2e',fg='#eef0fa',anchor='w',justify='left',wraplength=250).pack(side='left')
             self.form_button(row,'修改',lambda old=item['name']:(dialog.destroy(),self.edit_type(old)),False).pack(side='right')
         self.form_button(dialog.action_bar,'＋ 添加类型',lambda:(dialog.destroy(),self.edit_type())).pack(side='right')
 
@@ -76,10 +78,10 @@ class TypeUI:
         import tkinter as tk
         from tkinter import ttk
         item=next((t for t in migrate_types(self.data) if t['name']==old),{})
-        result=self.modal('修改任务类型' if old else '添加任务类型','开启后，该类型的任务会自动进入今日列表。',320)
+        result=self.settings_form('修改任务类型' if old else '添加任务类型','开启后，该类型的任务会自动进入今日列表。',320)
         if not result:return
         dialog,body=result
-        entry=ttk.Entry(body);entry.insert(0,old or '');entry.pack(fill='x',pady=8)
+        entry=FlatEntry(body);entry.insert(0,old or '');entry.pack(fill='x',pady=8)
         auto=tk.BooleanVar(value=item.get('auto_today',False))
         tk.Checkbutton(body,text='自动加入今日任务',variable=auto,bg='#141925',fg='#eef0fa',selectcolor='#292f42',activebackground='#141925',activeforeground='#eef0fa').pack(anchor='w',pady=8)
         period=tk.StringVar(value='每日' if item.get('reset_daily') else '每周' if item.get('reset_weekly') else '不重置')

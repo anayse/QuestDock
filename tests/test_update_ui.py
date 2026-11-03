@@ -7,7 +7,8 @@ class UpdateUITests(test_desktop_shell.ShellTests):
     def test_update_dialog_is_borderless(self):
         self.a.update_settings()
         self.a.root.update()
-        self.assertTrue(self.a.dialog.overrideredirect())
+        self.assertIsNone(self.a.dialog)
+        self.assertEqual(self.a.settings_page,'版本与自动更新')
         self.assertIsNone(self.a.root.grab_current())
 
     def test_automatic_update_respects_explicit_opt_out(self):

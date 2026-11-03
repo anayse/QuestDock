@@ -144,7 +144,7 @@ class ActivityUI:
             days=[first+dt.timedelta(days=i) for i in range((last-first).days+1)]
             rows=1 if mode=='周' else (first.weekday()+len(days)+6)//7
         cell=(w-32)/7
-        row_height=min(34,max(18,(bottom-285)/max(1,rows)))
+        row_height=min(34,max(12,(bottom-340)/max(1,rows)))
         grid_bottom=218+rows*row_height
         for i,label in enumerate('一二三四五六日'):self.text(16+i*cell+cell/2,200,label,8,'#9aa4bd',anchor='n')
         for i,day in enumerate(days):
@@ -170,7 +170,25 @@ class ActivityUI:
         if selected<started:label=f'{selected}  ·  尚未开始记录'
         elif selected>self.data['date']:label=f'{selected}  ·  尚未到来'
         self.text(16,y,self.fit_text(label,w-32,10,'bold'),10,'#eef0fa','bold')
-        available=max(0,int((bottom-y-35)/21));titles=list(entries.values())
-        for i,title in enumerate(titles[:available]):self.text(18,y+25+i*21,self.fit_text('✓ '+title,w-36,9),9,'#83dfc2')
-        if len(titles)>available:self.text(18,bottom-12,f'另有 {len(titles)-available} 项完成',8,'#9aa4bd')
-        elif not titles and y+35<bottom:self.text(18,y+25,'点击日期查看记录 · 每一步进度均计入',8,'#8791a9')
+        self.show_calendar_details(selected,list(entries.values()),w,y+28,bottom)
+
+    def show_calendar_details(self,selected,titles,w,top,bottom):
+        import tkinter as tk
+        from questdock.slim_scrollbar import SlimScrollbar
+        if not hasattr(self,'calendar_details'):
+            self.calendar_details=tk.Frame(self.canvas,bg='#141925')
+            self.calendar_detail_text=tk.Text(self.calendar_details,bg='#141925',fg='#83dfc2',font=('Microsoft YaHei UI',9),wrap='word',bd=0,highlightthickness=0,padx=6,pady=5,cursor='arrow',spacing3=7)
+            bar=SlimScrollbar(self.calendar_details,self.calendar_detail_text.yview)
+            bar.pack(side='right',fill='y');self.calendar_detail_text.pack(side='left',fill='both',expand=True)
+            self.calendar_detail_text.configure(yscrollcommand=bar.set,state='disabled')
+            def wheel(e):
+                self.calendar_detail_text.yview_scroll(-int(e.delta/120),'units');return 'break'
+            self.calendar_detail_text.bind('<MouseWheel>',wheel)
+        key=(selected,tuple(titles))
+        if key!=getattr(self,'calendar_detail_key',None):
+            self.calendar_detail_key=key
+            text=self.calendar_detail_text;text.configure(state='normal');text.delete('1.0','end')
+            text.insert('end','\n'.join('✓ '+title for title in titles) if titles else '当天暂无完成记录')
+            text.configure(state='disabled');text.yview_moveto(0)
+        if not self.show_settings:
+            self.calendar_details.place(x=14,y=top,width=w-28,height=max(1,bottom-top-6))

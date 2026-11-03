@@ -1,3 +1,4 @@
+from questdock.flat_entry import FlatEntry
 """Background update checks, verified staging, explicit restart to install."""
 import os
 from pathlib import Path
@@ -23,12 +24,13 @@ class UpdateUI:
         if self.settings.get('auto_update',True):self.check_updates(silent=True)
         self.root.after(6*60*60*1000,self.automatic_update)
 
-    def update_settings(self):
-        result=self.modal('版本与更新',f'QuestDock {DISPLAY_VERSION} · 正式版',420)
+    def update_settings(self,embedded=False):
+        if not embedded:return self.open_settings('版本与自动更新')
+        result=self.settings_form('版本与自动更新',f'QuestDock {DISPLAY_VERSION} · 正式版',420)
         if not result:return
         dialog,body=result
         tk.Label(body,text='GitHub 发布仓库',bg='#141925',fg='#9aa4bd').pack(anchor='w',pady=(8,4))
-        entry=ttk.Entry(body);entry.insert(0,self.settings.get('update_repository',DEFAULT_UPDATE_REPOSITORY));entry.pack(fill='x')
+        entry=FlatEntry(body);entry.insert(0,self.settings.get('update_repository',DEFAULT_UPDATE_REPOSITORY));entry.pack(fill='x')
         tk.Label(body,text='填写 owner/repository 或完整 GitHub 地址；支持公开仓库。',bg='#141925',fg='#8791a9',wraplength=350,justify='left').pack(anchor='w',pady=6)
         enabled=tk.BooleanVar(value=self.settings.get('auto_update',True))
         tk.Checkbutton(body,text='自动检查并下载新版（每 6 小时）',variable=enabled,bg='#141925',fg='#eef0fa',activebackground='#141925',activeforeground='#eef0fa',selectcolor='#292f42').pack(anchor='w',pady=5)

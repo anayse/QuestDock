@@ -6,6 +6,7 @@ from questdock import premium
 from tests.test_fixtures import sample_data
 app.DATA=Path(__file__).resolve().parents[1]/'test-output'/'premium-preview.json'
 a=premium.App()
+a.preview_label='开发预览'
 from questdock.system_tray import SystemTray
 a.system_tray=SystemTray(a)
 a.data=sample_data()
@@ -31,12 +32,7 @@ if '--demo' in sys.argv:
 a.change_opacity(100)
 a.toggle_panel()
 a.root.overrideredirect('--framed-qa' not in sys.argv)
-a.root.title('QuestDock UI-R3 · 窗口内选择器验证')
-original_modal=a.modal
-def marked_modal(title,*args,**kwargs):
-    return original_modal('UI-R3 · '+title,*args,**kwargs)
-a.modal=marked_modal
-a.toast('UI-R3：窗口内选择器验证版')
+a.root.title('QuestDock · 弹窗样式预览')
 if '--review' in sys.argv:
     original_modal=a.modal
     def review_modal(*args,**kwargs):
@@ -52,12 +48,27 @@ if '--calendar' in sys.argv:
     a.switch('日历')
 if '--custom-calendar' in sys.argv:
     a.switch('日历');a.set_calendar_mode('自定义')
+if '--date-review' in sys.argv:
+    import datetime
+    today=datetime.date.today().isoformat()
+    a.data['activity_started']=today
+    a.data['daily_activity'][today]={str(i):f'示例完成事项 {i+1} · 可向下滚动查看完整列表' for i in range(20)}
+    a.data['history']=['10-28 09:00 完成 旧任务 A +20 代币','10-28 12:00 兑换 休息券 -40 代币','10-29 10:00 完成 旧任务 B +30 代币',today+' 09:00:00 完成 今日任务 +20 代币',today+' 10:00:00 兑换 休息券 -40 代币',today+' 11:00:00 使用 休息券']
+    a.rows_cache=None;a.switch('日历');a.select_calendar(today)
+    a.root.title('QuestDock 日期分组与滚动明细预览')
+    a.toast('日期与滚动明细预览：也可点击“记录”查看分组')
+if '--records' in sys.argv:
+    a.switch('记录')
+    a.toast_text='';a.draw()
 if '--picker' in sys.argv:
     def show_picker():
         a.edit_calendar_range()
         a.open_date_picker(0)
     a.root.after(400,show_picker)
 if '--onboarding' in sys.argv:a.root.after(400,a.show_onboarding)
+if '--record-filter' in sys.argv:a.root.after(400,a.record_filter)
+if '--settings' in sys.argv:a.root.after(400,a.toggle_settings)
+if '--updates' in sys.argv:a.root.after(400,a.update_settings)
 if '--types' in sys.argv:a.root.after(400,a.type_settings)
 if '--form' in sys.argv:a.root.after(400,lambda:a.edit(a.data['tasks'][1]))
 if '--focus' in sys.argv:

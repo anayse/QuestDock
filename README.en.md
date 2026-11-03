@@ -22,7 +22,7 @@ Tap the floating orb to plan your day, earn experience, and redeem rewards you c
 
 ---
 
-> V1.3.0 adds long-press reordering, deadlines, weekly tasks and a system tray. Known issues: white borders in dropdowns and a white flash when opening the calendar remain unresolved. If updating an older client fails, use the new installer.
+> V1.4.0: Sidebar settings with a draggable header and inline category/update controls. Filter records by activity type, sort by time, and scroll calendar details. Previously reported white borders/flashes still need real-world validation. Use the installer if an older client cannot update.
 
 ## Keep progress in view
 
@@ -32,6 +32,7 @@ Use **Daily Tasks** for recurring habits, **Story Quests** for milestones, and *
 
 | Feature | What it does |
 | --- | --- |
+| **Settings sidebar** | Basic settings, task types, and version/updates in one surface. Drag the header to move; position lock prevents movement. Closing restores the compact panel size. |
 | **Floating desktop orb** | Open the task panel with a click. Snap to an edge, hide automatically, lock the position, and adjust opacity from 1–100%. |
 | **Today's plan** | Pick tasks manually or add them automatically by category. The orb and progress bar reflect the same daily plan. |
 | **Progress and levels** | Earn tokens and XP for each step of a multi-step task. Each level costs progressively more XP: 200, 300, 400, and so on. |

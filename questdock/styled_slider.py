@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw, ImageTk
 
 class OpacitySlider(tk.Canvas):
     def __init__(self, parent, variable, command, commit):
-        super().__init__(parent, height=30, width=120, bg='#0d1019',
+        super().__init__(parent, height=30, width=120, bg=parent.cget('bg'),
                          highlightthickness=0, bd=0, takefocus=True, cursor='hand2')
         self.variable=variable;self.command=command;self.commit=commit
         self.hover=False;self.focused=False
@@ -44,7 +44,7 @@ class OpacitySlider(tk.Canvas):
         self.delete('all');w=max(24,self.winfo_width());y=15
         x=10+(w-20)*(max(1,min(100,self.variable.get()))-1)/99
         scale=4
-        art=Image.new('RGB',(w*scale,30*scale),'#0d1019');draw=ImageDraw.Draw(art)
+        art=Image.new('RGB',(w*scale,30*scale),self.cget('bg'));draw=ImageDraw.Draw(art)
         def rounded(box,r,fill):draw.rounded_rectangle(tuple(round(v*scale) for v in box),radius=r*scale,fill=fill)
         rounded((10,y-2,w-10,y+2),2,'#2b3148')
         if x>10:rounded((10,y-2,x,y+2),2,'#a99bf5')

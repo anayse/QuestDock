@@ -42,9 +42,16 @@ class CompactUI:
         if self.draw_job is not None:
             self.root.after_cancel(self.draw_job);self.draw_job=None
         if hasattr(self,'calendar_range_frame') and (self.tab!='日历' or self.calendar_mode()!='自定义' or self.show_settings):self.calendar_range_frame.place_forget()
+        if hasattr(self,'calendar_details') and (self.tab!='日历' or self.show_settings):self.calendar_details.place_forget()
         self.draw_count+=1
         c=self.canvas;self.hits=[];self.button_visuals={}
         w=max(360,c.winfo_width());h=max(460,c.winfo_height());self.w=w;self.h=h
+        if self.show_settings:
+            self.search.place_forget();self.search_hint.place_forget()
+            if hasattr(self,'footer'):self.footer.place_forget()
+            self.settings_surface.place(x=0,y=0,relwidth=1,relheight=1)
+            self.settings_surface.lift()
+            return
         self.ensure_footer();self.footer.place(x=10,y=h-47,width=w-20,height=35)
         self.lock_button.configure(text='解锁位置' if self.settings.get('position_locked') else '锁定位置')
         top=210 if self.tab=='任务' else 155 if self.tab=='记录' else 117
@@ -60,7 +67,20 @@ class CompactUI:
             elif self.tab=='商店':self.shop_card(item,y,w,i)
             elif self.tab=='背包':self.bag_card(item,y,w,i)
             else:
-                self.rect(12,y,w-24,68,SURFACE,r=9);self.text(24,y+10,item.replace('◈','代币'),9,SECOND,width=w-48)
+                if item.startswith('━━ '):
+                    date=item.removeprefix('━━ ').removesuffix(' ━━')
+                    parts=date.split('-')
+                    title=f'{parts[1]}月{parts[2]}日' if len(parts)==3 else date
+                    count=0
+                    for following in rows[i+1:]:
+                        if following.startswith('━━ '):break
+                        count+=1
+                    self.text(22,y+23,title,14,TEXT,'bold')
+                    if len(parts)==3:self.text(24,y+48,parts[0],8,DIM)
+                    self.text(w-24,y+31,f'{count} 条记录',9,SECOND,anchor='e')
+                    self.rect(22,y+66,w-44,1,LINE,r=0)
+                else:
+                    self.rect(12,y,w-24,68,SURFACE,r=9);self.text(24,y+10,item.replace('◈','代币'),9,SECOND,width=w-48)
         self.hits=[(k,x,max(y,top),xx,min(yy,bottom),fn) for k,x,y,xx,yy,fn in self.hits if y>=top and yy<=bottom]
         if not rows and self.tab!='日历':
             self.text(w/2,top+42,'◇',26,VIOLET,anchor='center')
@@ -71,7 +91,7 @@ class CompactUI:
             self.rect(w-6,top+6+(track-thumb)*self.scroll/self.max_scroll,3,thumb,'#595670',r=1)
             self.hit('scrollbar',w-11,top,11,bottom-top,lambda:None)
         c.create_rectangle(0,0,w,top-5,fill=INK,outline='')
-        self.text(14,12,'◇',17,VIOLET);self.text(39,15,'QUESTDOCK',10,TEXT,'bold')
+        self.text(14,12,'◇',17,VIOLET);self.text(39,15,getattr(self,'preview_label','QUESTDOCK'),10,TEXT,'bold')
         balance=self.text(w-122,24,str(self.data['coins']),10,GOLD,anchor='e')
         self.fixed_icon('coin',self.canvas.bbox(balance)[0]-12,23,16)
         self.button(w-110,9,28,28,'',self.toggle_settings,key='settings',quiet=True)
@@ -90,7 +110,9 @@ class CompactUI:
             self.search.place_forget();self.search_hint.place_forget()
             self.text(14,89,{'商店':'给努力一个奖励','背包':'已兑换奖励券','记录':'领奖、兑换与专注流水','日历':self.data['date']+' · 每日完成日历'}[self.tab],10,SECOND)
             if self.tab=='商店':self.button(w-92,83,78,28,'＋ 商品',self.product,key='new-product')
-        if self.tab=='记录':self.button(14,117,w-28,28,getattr(self,'record_range_label','全部日期 · 筛选记录'),self.record_filter,key='record-filter')
+        if self.tab=='记录':
+            self.button(14,117,w-130,28,self.fit_text(getattr(self,'record_range_label','全部日期 · 筛选记录'),w-148,9),self.record_filter,key='record-filter')
+            self.button(w-108,117,94,28,'时间降序 ↓' if self.settings.get('record_descending',True) else '时间升序 ↑',self.toggle_record_order,key='record-order')
         if self.tab=='日历':self.draw_calendar(w,bottom)
         c.create_rectangle(0,bottom,w,h,fill=INK,outline='')
         self.focus_clock_item=None
@@ -108,7 +130,6 @@ class CompactUI:
             self.rect(12,y,w-24,38,'#292b46',VIOLET,9)
             self.text(24,y+19,self.fit_text(self.toast_text,w-(108 if self.undo_record else 48),9),9,TEXT,anchor='w')
             if self.undo_record:self.button(w-78,y+4,54,28,'撤销',self.undo_progress,key='undo')
-        if self.show_settings:self.settings_panel(w,h)
         if not self.settings.get('position_locked',False):
             self.text(w-5,h-4,'◢',8,DIM,anchor='se')
             self.hit('resize',w-13,h-13,13,13,lambda:None)
@@ -206,21 +227,6 @@ class CompactUI:
         self.text(24,y+12,self.fit_text(p['name'],w-48,11,'bold'),11,TEXT,'bold')
         self.text(24,y+53,p['date']+' · '+('已用' if p['used'] else '待使用'),8,DIM)
         if not p['used']:self.button(w-104,y+48,80,28,'使用奖励',lambda:self.use(p),key='use'+str(i),primary=True)
-
-    def settings_panel(self,w,h):
-        self.hits=[];self.search.place_forget();self.search_hint.place_forget()
-        self.rect(10,79,w-20,min(310,h-149),SURFACE,LINE,12)
-        self.text(24,94,'设置 · '+DISPLAY_VERSION,13,TEXT,'bold')
-        self.button(w-58,89,30,28,'×',self.toggle_settings,key='close-settings')
-        options=[('位置锁定',self.settings.get('position_locked',False),self.toggle_position_lock,'lock'),('贴边自动收起',self.settings.get('edge_hide',True),self.toggle_edge_hide,'edge'),('任务面板置顶',bool(self.root.attributes('-topmost')),self.toggle_pin,'pin')]
-        for i,(label,enabled,action,key) in enumerate(options):
-            y=139+i*45;self.text(24,y,label,10,SECOND)
-            self.button(w-102,y-5,76,28,'已开启' if enabled else '已关闭',action,key=key,color=MINT if enabled else DIM)
-        self.button(24,276,w-48,30,'管理任务类型 / 自动加入今日',self.type_settings,key='manage-types')
-
-        self.button(24,314,w-48,28,'版本与自动更新',self.update_settings,key='updates')
-        self.button(24,350,w-48,26,'恢复默认显示与尺寸',self.recover_display,key='recover')
-        self.button(w-42,9,28,28,'×',self.quit,key='quit-settings',quiet=True)
 
     def toggle_edge_hide(self):
         self.settings['edge_hide']=not self.settings.get('edge_hide',True)

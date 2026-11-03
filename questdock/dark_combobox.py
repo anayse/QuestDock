@@ -21,8 +21,8 @@ class DarkCombobox(ttk.Combobox):
         if self.popup:self.close_list();return 'break'
         host=self.master
         while host.master is not None and not getattr(host,'_overlay_host',False) and host is not self.winfo_toplevel():host=host.master
-        self.popup=tk.Frame(host,bg='#292f42',bd=0,padx=1,pady=1)
-        listing=tk.Listbox(self.popup,bg='#191f2e',fg='#eef0fa',selectbackground='#383457',selectforeground='#eef0fa',bd=0,highlightthickness=0,selectborderwidth=0,relief='flat',exportselection=False,font=('Microsoft YaHei UI',10))
+        self.popup=tk.Frame(host,bg='#44405e',bd=0,padx=1,pady=1)
+        listing=tk.Listbox(self.popup,bg='#191f2e',fg='#eef0fa',selectbackground='#383457',selectforeground='#eef0fa',bd=0,highlightthickness=0,selectborderwidth=0,relief='flat',exportselection=False,font=('Microsoft YaHei UI',10),activestyle='none')
         self.listing=listing
         bar=SlimScrollbar(self.popup,listing.yview);bar.pack(side='right',fill='y')
         listing.pack(side='left',fill='both',expand=True);listing.configure(yscrollcommand=bar.set)

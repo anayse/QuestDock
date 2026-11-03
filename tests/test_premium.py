@@ -169,7 +169,7 @@ class DesktopTests(unittest.TestCase):
             for child in w.winfo_children():
                 yield child
                 yield from descendants(child)
-        entries=[w for w in descendants(a.dialog) if w.winfo_class()=='TEntry']
+        entries=[w for w in descendants(a.dialog) if w.winfo_class() in ('TEntry','Entry')]
         entries[0].delete(0,'end');entries[0].insert(0,'新的休息券')
         entries[1].delete(0,'end');entries[1].insert(0,'25')
         button=next(w for w in descendants(a.dialog) if w.winfo_class()=='Button' and w.cget('text')=='保存修改')
@@ -194,7 +194,7 @@ class DesktopTests(unittest.TestCase):
             with self.subTest(form=label):
                 open_form();a.root.update()
                 self.addCleanup(a.dialog.destroy)
-                field=[w for w in descendants(a.dialog) if w.winfo_class()=='TEntry'][1]
+                field=[w for w in descendants(a.dialog) if w.winfo_class() in ('TEntry','Entry')][1]
                 # Simulate returning from another window; insert() bypasses keyboard routing.
                 other=tk.Tk();other.update();other.focus_force();a.root.update()
                 self.addCleanup(other.destroy)
@@ -216,7 +216,7 @@ class DesktopTests(unittest.TestCase):
             for child in w.winfo_children():
                 yield child
                 yield from descendants(child)
-        entries=[w for w in descendants(a.dialog) if w.winfo_class()=='TEntry']
+        entries=[w for w in descendants(a.dialog) if w.winfo_class() in ('TEntry','Entry')]
         entries[1].delete(0,'end');entries[1].insert(0,'35')
         next(w for w in descendants(a.dialog) if w.winfo_class()=='Button' and w.cget('text')=='保存任务').invoke()
         self.assertEqual(t['reward'],35)
@@ -274,6 +274,44 @@ class DesktopTests(unittest.TestCase):
         a.draw();a.root.update()
         self.assertTrue(a.canvas.find_all())
         field.tk.call('ttk::combobox::Unpost',str(field))
+
+    def test_calendar_details_scroll_without_losing_entries(self):
+        a=self.a;a.toggle_panel();a.root.update()
+        a.data['activity_started']=a.data['date']
+        a.data['daily_activity']={a.data['date']:{str(i):'长任务名称 '+str(i) for i in range(30)}}
+        a.switch('日历');a.root.update()
+        self.assertIn('长任务名称 29',a.calendar_detail_text.get('1.0','end'))
+        self.assertLess(a.calendar_detail_text.yview()[1],1)
+        a.calendar_detail_text.yview_moveto(1);a.root.update()
+        self.assertAlmostEqual(a.calendar_detail_text.yview()[1],1)
+        self.assertLessEqual(a.calendar_details.winfo_y()+a.calendar_details.winfo_height(),a.content_bottom)
+        a.switch('记录');a.root.update();self.assertFalse(a.calendar_details.winfo_ismapped())
+
+    def test_modal_header_drag_and_owner_click_keeps_dialog(self):
+        a=self.a;a.toggle_panel();a.root.update();a.explain_level();a.root.update()
+        d=a.dialog;d.geometry('+100+100');a.root.update()
+        header=d.drag_header
+        x=header.winfo_rootx()+10;y=header.winfo_rooty()+10
+        header.event_generate('<ButtonPress-1>',x=10,y=10,rootx=x,rooty=y)
+        header.event_generate('<B1-Motion>',x=45,y=40,rootx=x+35,rooty=y+30)
+        header.event_generate('<ButtonRelease-1>',x=45,y=40,rootx=x+35,rooty=y+30)
+        a.root.update()
+        self.assertEqual((d.winfo_x(),d.winfo_y()),(135,130))
+        a.press(SimpleNamespace(x=30,y=30,x_root=30,y_root=30));a.root.update()
+        self.assertIsNone(a.pressed);self.assertEqual(a.dialog,d)
+        self.assertEqual(a.root.focus_get().winfo_toplevel(),d)
+        self.assertTrue(d.attributes('-topmost'))
+
+    def test_settings_update_opens_on_single_canvas_click(self):
+        a=self.a;a.toggle_panel();a.root.update();a.toggle_settings();a.root.update()
+        button=a.settings_navigation['版本与自动更新']
+        button.event_generate('<ButtonPress-1>',x=10,y=10)
+        button.event_generate('<ButtonRelease-1>',x=10,y=10)
+        a.root.update()
+        self.assertEqual(a.settings_page,'版本与自动更新')
+        self.assertIsNone(a.dialog)
+        self.assertTrue(a.settings_right.winfo_ismapped())
+        self.assertIsNone(a.root.grab_current())
 
     def test_title_fits_pixel_budget(self):
         a=self.a

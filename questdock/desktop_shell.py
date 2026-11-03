@@ -160,13 +160,16 @@ class DesktopShell:
 
     def collapse(self):
         if self.dialog and self.dialog.winfo_exists():self.dialog.lift();self.dialog.focus_force();return
+        if self.show_settings:self.close_settings()
         self.panel_visible=False;self.remember_panel();self.save();self.root.withdraw();self.schedule_hide()
 
     def remember_panel(self):
+        if self.show_settings:return
         if self.root.state()=='normal':
             self.settings.update(panel_x=self.root.winfo_x(),panel_y=self.root.winfo_y(),panel_width=self.root.winfo_width(),panel_height=self.root.winfo_height())
 
     def panel_configured(self,e):
+        if self.show_settings:return
         if e.widget!=self.root or self.root.state()!='normal':return
         if self.settings.get('position_locked',False):
             target=(self.settings.get('panel_x',self.root.winfo_x()),self.settings.get('panel_y',self.root.winfo_y()))
@@ -184,6 +187,7 @@ class DesktopShell:
         if hasattr(self,'lock_button'):self.lock_button.configure(text='解锁位置' if locked else '锁定位置')
 
     def recover_display(self):
+        if self.show_settings:self.close_settings()
         self.settings.update(position_locked=False,panel_width=380,panel_height=600)
         self.settings.pop('panel_x',None);self.settings.pop('panel_y',None)
         self.root.resizable(True,True);self.opacity.set(95);self.set_opacity(95);self.save()
@@ -193,7 +197,7 @@ class DesktopShell:
     def open_desktop_settings(self):
         if self.root.state()!='normal':self.toggle_panel()
         self.root.attributes('-alpha',max(.85,self.opacity.get()/100))
-        self.show_settings=True;self.draw()
+        self.open_settings()
 
     def set_opacity(self,value):
         percent=max(1,min(100,round(float(value))))

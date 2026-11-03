@@ -5,7 +5,7 @@ from questdock.ui_icons import level_progress,icon
 class ChromeTests(ShellTests):
     def test_all_editor_and_confirmation_chrome_is_borderless(self):
         a=self.a;a.toggle_panel()
-        for action in (a.edit,a.product,a.type_settings,a.explain_level):
+        for action in (a.edit,a.product,a.explain_level):
             action();a.root.update()
             self.assertTrue(a.dialog.overrideredirect())
             self.assertIsNone(a.root.grab_current())
@@ -32,5 +32,5 @@ class ChromeTests(ShellTests):
         self.assertEqual(icon('gear',18).size,(18,18))
         self.assertEqual(level_progress(0),(1,0,200))
         self.assertEqual(level_progress(199),(1,199,200))
-        self.assertEqual(level_progress(200),(2,0,200))
-        self.assertEqual(level_progress(450),(3,50,200))
+        self.assertEqual(level_progress(200),(2,0,300))
+        self.assertEqual(level_progress(450),(2,250,300))

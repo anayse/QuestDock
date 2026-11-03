@@ -32,3 +32,14 @@ class SystemTray:
         except queue.Empty:pass
         self.app.root.after(100,self.poll)
     def stop(self):self.icon.stop()
+
+def raise_owned_dialog(window,activate=True):
+    user=ctypes.WinDLL('user32',use_last_error=True)
+    user.GetAncestor.argtypes=[wintypes.HWND,wintypes.UINT];user.GetAncestor.restype=wintypes.HWND
+    user.SetWindowPos.argtypes=[wintypes.HWND,wintypes.HWND,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,wintypes.UINT]
+    user.SetWindowPos.restype=wintypes.BOOL
+    hwnd=user.GetAncestor(window.winfo_id(),2)
+    # HWND_TOPMOST, no movement/resizing; no polling or global focus capture.
+    if not user.SetWindowPos(hwnd,wintypes.HWND(-1),0,0,0,0,0x0001|0x0002|(0 if activate else 0x0010)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if activate:window.focus_force()

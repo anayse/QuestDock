@@ -53,5 +53,6 @@ class TodayAndPickerTests(ShellTests):
 
     def test_type_management_dialog(self):
         a=self.a;a.toggle_panel();a.type_settings();a.root.update()
-        self.assertTrue(a.dialog.winfo_exists());a.dialog.destroy()
-        a.edit_type('科研');a.root.update();self.assertTrue(a.dialog.winfo_exists())
+        self.assertIsNone(a.dialog);self.assertEqual(a.settings_page,'任务类型')
+        a.edit_type('科研');a.root.update();self.assertIsNone(a.dialog)
+        self.assertTrue(a.settings_right.winfo_ismapped())

@@ -1,3 +1,5 @@
+from questdock.flat_entry import FlatEntry
+from PIL import ImageTk
 from questdock.dark_combobox import DarkCombobox
 from questdock.flat_button import FlatButton
 """QuestDock desktop shell: a custom-drawn, borderless mission interface."""
@@ -11,6 +13,7 @@ from collections import OrderedDict
 import time
 from questdock.focus_timer import FocusTimer
 from questdock.task_drag import TaskDrag
+from questdock.settings_ui import SettingsUI
 from questdock.records import RecordsUI,record_rows
 from questdock.desktop_shell import DesktopShell
 from questdock.compact_ui import CompactUI
@@ -38,7 +41,7 @@ FONT='Microsoft YaHei UI'
 def rounded(c,x,y,w,h,r=12,**kw):
     return c.create_polygon(x+r,y,x+w-r,y,x+w,y,x+w,y+r,x+w,y+h-r,x+w,y+h,x+w-r,y+h,x+r,y+h,x,y+h,x,y+h-r,x,y+r,x,y,smooth=True,**kw)
 
-class App(RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
+class App(SettingsUI,RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
     def __init__(self):
         self.hover=None; self.hits=[]; self.scroll=0; self.filter_index=0
         self.show_settings=False; self.toast_text=''; self.toast_job=None
@@ -134,7 +137,7 @@ class App(RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,C
             rows.sort(key=lambda t:(t['claimed'],not t.get('tracked',False)))
         elif self.tab=='商店':rows=list(self.data['shop'])
         elif self.tab=='背包':rows=list(reversed(self.data['bag']))
-        else:rows=record_rows(self.data['history'],getattr(self,'record_start',''),getattr(self,'record_end',''))
+        else:rows=record_rows(self.data['history'],getattr(self,'record_start',''),getattr(self,'record_end',''),getattr(self,'record_kind','全部类型'),self.settings.get('record_descending',True))
         self.rows_cache=(key,rows);return rows
 
     def toggle_today(self,t):
@@ -200,7 +203,9 @@ class App(RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,C
 
     def setup_style(self):
         s=ttk.Style(self.root); s.theme_use('clam')
-        s.configure('TEntry',fieldbackground=CARD,foreground=TEXT,bordercolor=LINE,padding=9,insertcolor=TEXT)
+        s.configure('TEntry',fieldbackground=CARD,foreground=TEXT,bordercolor=LINE,lightcolor=LINE,darkcolor=LINE,padding=(12,10),insertcolor=TEXT)
+        s.map('TEntry',bordercolor=[('focus',VIOLET),('!focus',LINE)],lightcolor=[('focus',LINE),('!focus',LINE)],darkcolor=[('focus',LINE),('!focus',LINE)])
+        self.root.option_add('*Font',(FONT,10))
         s.configure('TCombobox',fieldbackground=CARD,background=LINE,foreground=TEXT,arrowcolor=SECOND,bordercolor=LINE,lightcolor=LINE,darkcolor=LINE,padding=8)
         s.configure('Vertical.TScrollbar',background=LINE,troughcolor=SURFACE,bordercolor=SURFACE,lightcolor=LINE,darkcolor=LINE,arrowcolor=SECOND)
         s.layout('Vertical.TScrollbar',[('Vertical.Scrollbar.trough',{'sticky':'ns','children':[('Vertical.Scrollbar.thumb',{'expand':'1','sticky':'nswe'})]})])
@@ -336,6 +341,10 @@ class App(RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,C
         self.update_hover(None)
 
     def press(self,e):
+        if self.dialog and self.dialog.winfo_exists():
+            self.raise_dialog()
+            self.pressed=None;self.panel_drag=None
+            return
         self.pressed=next((h for h in reversed(self.hits) if h[1]<=e.x<=h[3] and h[2]<=e.y<=h[4]),None)
         self.panel_drag=(e.x_root,e.y_root,self.root.winfo_x(),self.root.winfo_y()) if e.y<40 and not self.pressed and not self.settings.get('position_locked',False) else None
         if self.pressed and self.pressed[0]=='opacity':self.slide_opacity(e.x)
@@ -398,7 +407,9 @@ class App(RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,C
 
 
 
-    def toggle_settings(self):self.show_settings=not self.show_settings;self.draw()
+    def toggle_settings(self):
+        if self.show_settings:self.close_settings()
+        else:self.open_settings()
 
 
 
@@ -476,25 +487,56 @@ class App(RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,C
         record=dict(id=t['id'],before=before,after=after,target=t['target'],date=self.data['date'])
         self.toast(f'进度 {after}/{t["target"]} · +{amount} 代币' if t['target']>1 else ('目标已达成，可领取奖励' if after==t['target'] else f'进度已更新 · {after}/{t["target"]}'),undo=record)
 
+    def raise_dialog(self):
+        dialog=self.dialog
+        if dialog and dialog.winfo_exists():
+            dialog.attributes('-topmost',True)
+            from questdock.system_tray import raise_owned_dialog
+            raise_owned_dialog(dialog)
+
     def modal(self,title,subtitle='',height=320):
-        if self.dialog and self.dialog.winfo_exists():self.dialog.lift();return None
+        if self.dialog and self.dialog.winfo_exists():self.raise_dialog();return None
         d=tk.Toplevel(self.root,bg=SURFACE);d.withdraw();self.dialog=d;d.title(title);d.overrideredirect(True);d.configure(bg=LINE)
         d.attributes('-topmost',True);d.transient(self.root)
-        x=max(0,min(self.root.winfo_x()+30,self.root.winfo_screenwidth()-440));y=max(0,min(self.root.winfo_y()+100,self.root.winfo_screenheight()-height-40))
-        height=min(height,self.root.winfo_screenheight()-80)
-        d.geometry(f'440x{height}+{x}+{y}');d.minsize(380,240)
-        shell=tk.Frame(d,bg=SURFACE,padx=20,pady=16);shell.pack(fill='both',expand=True,padx=1,pady=1)
+        def owner_focus(e):
+            if e.widget.winfo_toplevel()==self.root and d.winfo_exists():
+                d.after_idle(lambda:self.raise_dialog() if d.winfo_exists() and self.dialog is d else None)
+        owner_binding=self.root.bind('<FocusIn>',owner_focus,add='+')
+        def cleanup_owner(e):
+            if e.widget is d:self.root.unbind('<FocusIn>',owner_binding)
+        d.bind('<Destroy>',cleanup_owner,add='+')
+        height=min(height+36,self.root.winfo_screenheight()-80)
+        x=max(0,min(self.root.winfo_x()+30,self.root.winfo_screenwidth()-480));y=max(0,min(self.root.winfo_y()+100,self.root.winfo_screenheight()-height-40))
+        d.geometry(f'480x{height}+{x}+{y}');d.minsize(380,240)
+        shell=tk.Frame(d,bg=SURFACE,padx=24,pady=20);shell.pack(fill='both',expand=True,padx=1,pady=1)
         header=tk.Frame(shell,bg=SURFACE);header.pack(fill='x')
-        tk.Label(header,text=title,font=(FONT,16,'bold'),bg=SURFACE,fg=TEXT).pack(side='left')
-        self.form_button(header,'×',d.destroy,False).pack(side='right')
-        def drag_start(e):d.drag_origin=(e.x_root,e.y_root,d.winfo_x(),d.winfo_y())
+        tk.Frame(shell,bg=VIOLET,height=3,width=28).pack(anchor='w',before=header,pady=(0,14))
+        tk.Label(header,text=title,font=(FONT,14,'bold'),bg=SURFACE,fg=TEXT).pack(side='left')
+        from questdock.ui_icons import icon
+        close_icon=ImageTk.PhotoImage(icon('close',18),master=d)
+        close=FlatButton(header,image=close_icon,command=d.destroy,bg=SURFACE,activebackground=LINE,padx=7,pady=7,cursor='hand2')
+        close.image=close_icon;close.pack(side='right')
+        d.drag_origin=None
+        d.drag_header=header
+        def drag_start(e):
+            # The entire title area, including the surrounding padding, is a handle.
+            if isinstance(e.widget,(tk.Button,tk.Entry,ttk.Entry,tk.Text)):return
+            if e.y_root<=header.winfo_rooty()+header.winfo_height()+8:
+                d.lift(self.root)
+                d.drag_origin=(e.x_root,e.y_root,d.winfo_x(),d.winfo_y())
         def drag_move(e):
-            sx,sy,x,y=d.drag_origin;d.geometry(f'+{max(0,x+e.x_root-sx)}+{max(0,y+e.y_root-sy)}')
-        for handle in [header]+[child for child in header.winfo_children() if isinstance(child,tk.Label)]:
-            handle.bind('<ButtonPress-1>',drag_start);handle.bind('<B1-Motion>',drag_move)
-        if subtitle:tk.Label(shell,text=subtitle,font=(FONT,9),fg=SECOND,bg=SURFACE,wraplength=380,justify='left').pack(anchor='w',pady=(10,12))
-        d.action_bar=tk.Frame(shell,bg=SURFACE)
-        d.action_bar.pack(side='bottom',fill='x',pady=(10,0))
+            if d.drag_origin is None:return
+            sx,sy,x,y=d.drag_origin
+            from questdock.desktop_geometry import clamp_position,work_area
+            x,y=clamp_position(x+e.x_root-sx,y+e.y_root-sy,d.winfo_width(),d.winfo_height(),work_area(d))
+            d.geometry(f'+{x}+{y}')
+        d.bind('<ButtonPress-1>',drag_start,add='+')
+        d.bind('<B1-Motion>',drag_move,add='+')
+        d.bind('<ButtonRelease-1>',lambda e:setattr(d,'drag_origin',None),add='+')
+        if subtitle:tk.Label(shell,text=subtitle,font=(FONT,9),fg=SECOND,bg=SURFACE,wraplength=428,justify='left').pack(anchor='w',pady=(8,14))
+        footer=tk.Frame(shell,bg=SURFACE);footer.pack(side='bottom',fill='x',pady=(16,0))
+        tk.Frame(footer,bg=LINE,height=1).pack(fill='x',pady=(0,14))
+        d.action_bar=tk.Frame(footer,bg=SURFACE);d.action_bar.pack(fill='x')
         area=tk.Frame(shell,bg=SURFACE);area.pack(fill='both',expand=True)
         canvas=tk.Canvas(area,bg=SURFACE,highlightthickness=0)
         scrollbar=SlimScrollbar(area,command=canvas.yview);scrollbar.pack(side='right',fill='y')
@@ -509,7 +551,7 @@ class App(RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,C
         d.bind('<MouseWheel>',wheel)
         def reveal_focus(e):
             widget=e.widget
-            if widget.winfo_class() not in ('TEntry','TCombobox','Text','Button'):return
+            if widget.winfo_class() not in ('Entry','TEntry','TCombobox','Text','Button'):return
             parent=widget
             while parent is not None and parent!=body:parent=getattr(parent,'master',None)
             if parent is None:return
@@ -530,11 +572,13 @@ class App(RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,C
         d.bind('<Escape>',lambda e:(d.destroy(),'break')[-1])
         d.protocol('WM_DELETE_WINDOW',d.destroy)
         def show_ready():
-            if d.winfo_exists():d.update_idletasks();d.deiconify();d.lift();d.focus_set()
+            if d.winfo_exists():
+                d.update_idletasks();d.deiconify()
+                d.after_idle(self.raise_dialog)
         d.after_idle(show_ready);return d,body
 
     def form_button(self,p,label,fn,primary=True):
-        return FlatButton(p,text=label,command=fn,font=(FONT,10,'bold'),bg=VIOLET if primary else CARD,fg=INK if primary else SECOND,activebackground='#c2b8ff' if primary else LINE,activeforeground=INK if primary else TEXT,relief='flat',bd=0,padx=14,pady=8,cursor='hand2')
+        return FlatButton(p,text=label,command=fn,font=(FONT,10,'bold'),bg=VIOLET if primary else '#202638',fg=INK if primary else TEXT,activebackground='#b9acff' if primary else '#2c3449',activeforeground=INK if primary else TEXT,relief='flat',bd=0,padx=16,pady=9,cursor='hand2')
 
     def confirm(self,title,desc,action):
         result=self.modal(title,desc,250)
@@ -564,7 +608,7 @@ class App(RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,C
             elif key=='desc':
                 widget=tk.Text(body,height=3,bg=CARD,fg=TEXT,insertbackground=TEXT,relief='flat',font=(FONT,10),padx=10,pady=7,wrap='word');widget.insert('1.0',value)
             else:
-                widget=ttk.Entry(body,font=(FONT,10));widget.insert(0,value)
+                widget=FlatEntry(body,font=(FONT,10));widget.insert(0,value)
             widget.pack(fill='x');fields[key]=widget
         error=tk.Label(body,text='',bg=SURFACE,fg=GOLD,font=(FONT,9));error.pack(anchor='w',pady=5)
         def submit():
@@ -600,10 +644,10 @@ class App(RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,C
         if not result:return
         d,body=result
         tk.Label(body,text='商品名称',bg=SURFACE,fg=SECOND,font=(FONT,9)).pack(anchor='w')
-        name=ttk.Entry(body,font=(FONT,11));name.pack(fill='x',pady=(6,12))
+        name=FlatEntry(body,font=(FONT,11));name.pack(fill='x',pady=(6,12))
         if p:name.insert(0,p['name'])
         tk.Label(body,text='兑换价格 · 代币',bg=SURFACE,fg=SECOND,font=(FONT,9)).pack(anchor='w')
-        cost=ttk.Entry(body,font=(FONT,11));cost.insert(0,str(p['cost'] if p else 50));cost.pack(fill='x',pady=6)
+        cost=FlatEntry(body,font=(FONT,11));cost.insert(0,str(p['cost'] if p else 50));cost.pack(fill='x',pady=6)
         error=tk.Label(body,text='',bg=SURFACE,fg=GOLD,font=(FONT,9));error.pack(anchor='w')
         def submit():
             import uuid
