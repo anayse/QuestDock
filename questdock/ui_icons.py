@@ -33,4 +33,7 @@ def icon(name,size):
 
 def level_progress(earned):
     earned=max(0,int(earned))
-    return 1+earned//200,earned%200,200
+    # Level L costs 200 + 100*(L-1) XP; cumulative threshold is quadratic.
+    n=max(0,(math.isqrt(9+earned//50*4)-3)//2)
+    while 50*(n+1)*(n+4)<=earned:n+=1
+    return n+1,earned-50*n*(n+3),200+100*n

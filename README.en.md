@@ -34,7 +34,7 @@ Use **Daily Tasks** for recurring habits, **Story Quests** for milestones, and *
 | --- | --- |
 | **Floating desktop orb** | Open the task panel with a click. Snap to an edge, hide automatically, lock the position, and adjust opacity from 1–100%. |
 | **Today's plan** | Pick tasks manually or add them automatically by category. The orb and progress bar reflect the same daily plan. |
-| **Progress and levels** | Earn tokens and XP for each step of a multi-step task. Gain a level for every 200 XP earned. |
+| **Progress and levels** | Earn tokens and XP for each step of a multi-step task. Each level costs progressively more XP: 200, 300, 400, and so on. |
 | **Reward shop** | Define your own rewards and prices, redeem them with tokens, and use them from your inventory. |
 | **Completion calendar** | Browse daily-task completion history by week, month, or a custom date range. |
 | **Focus timer** | Start a 25-minute session, pause or resume it, and record the result in your activity history. |
@@ -99,7 +99,7 @@ Task data stays on your computer:
 
 - **Application files and user data are separate.** Reinstalling, upgrading, and normal uninstallation preserve your task data. To change the installation directory, uninstall first, then install again.
 - **Automatic updates are off by default.** Enable them in **设置 → 版本与更新** (Settings → Version & updates), or check manually. Downloads run in the background. After verification, you confirm installation and restart.
-- **Releases remain available separately.** The current version is V1.3.0; V1.0 and V1.1 remain available. Users upgrading from V1.0/V1.1 to V1.2 need to run the new installer once.
+- **Releases remain available separately.** The current version is V1.3.1; V1.0 and V1.1 remain available. Users upgrading from V1.0/V1.1 to V1.2 need to run the new installer once.
 
 See the [user guide (中文)](docs/USER_GUIDE.md) for backups, migration, shortcuts, and troubleshooting. Release history is in the [changelog (中文)](CHANGELOG.md).
 

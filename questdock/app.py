@@ -166,7 +166,7 @@ class App:
     def filter(self,n):self.kind=n;self.render()
     def collapse(self):
         self.root.withdraw()
-    def log(self,s):self.data['history'].append(datetime.datetime.now().strftime('%m-%d %H:%M')+'  '+s)
+    def log(self,s):self.data['history'].append(datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')+'  '+s)
     def commit(self):self.save();self.render()
     def advance(self,t,n):self.reset_day();t['progress']=max(0,min(t['target'],t['progress']+n));self.commit()
     def claim(self,t):

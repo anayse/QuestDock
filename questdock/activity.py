@@ -128,7 +128,7 @@ class ActivityUI:
             if not self.show_settings:self.calendar_range_frame.place(x=14,y=151,width=w-28,height=25)
         else:self.text(16,155,f'{first:%Y.%m.%d} — {last:%Y.%m.%d}',9,'#eef0fa')
         counts=[len(v) for k,v in history.items() if first.isoformat()<=k<=last.isoformat()]
-        self.text(16,177,f'区间完成 {sum(counts)} 项  ·  活跃 {sum(n>0 for n in counts)} 天',8,'#83dfc2')
+        self.text(16,181,self.fit_text(f'完成 {sum(counts)} 项 · 活跃 {sum(n>0 for n in counts)} 天',w-110,8),8,'#83dfc2')
         colors=['#202839','#175642','#23885d','#39b979','#83dfb0']
         custom=mode=='自定义'
         if custom:
@@ -138,7 +138,7 @@ class ActivityUI:
             self.calendar_page=page
             page_start=start+dt.timedelta(days=page*42)
             days=[page_start+dt.timedelta(days=i) for i in range(min(42,(last-page_start).days+1))]
-            self.text(w-16,177,f'{page+1}/{pages} 页',8,'#9aa4bd',anchor='ne')
+            self.text(w-16,181,f'{page+1}/{pages} 页',8,'#9aa4bd',anchor='ne')
             rows=(len(days)+6)//7
         else:
             days=[first+dt.timedelta(days=i) for i in range((last-first).days+1)]
@@ -169,7 +169,7 @@ class ActivityUI:
         label=f'{selected}  ·  {len(entries)} 项完成'
         if selected<started:label=f'{selected}  ·  尚未开始记录'
         elif selected>self.data['date']:label=f'{selected}  ·  尚未到来'
-        self.text(16,y,label,10,'#eef0fa','bold')
+        self.text(16,y,self.fit_text(label,w-32,10,'bold'),10,'#eef0fa','bold')
         available=max(0,int((bottom-y-35)/21));titles=list(entries.values())
         for i,title in enumerate(titles[:available]):self.text(18,y+25+i*21,self.fit_text('✓ '+title,w-36,9),9,'#83dfc2')
         if len(titles)>available:self.text(18,bottom-12,f'另有 {len(titles)-available} 项完成',8,'#9aa4bd')

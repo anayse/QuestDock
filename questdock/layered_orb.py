@@ -64,7 +64,7 @@ class LayeredOrb:
                 x=width-13 if edge=='left' else 3
                 draw.rounded_rectangle((x,5,x+10,height-5),radius=5,fill='#242a42',outline='#ddd7ff',width=2)
                 filled=max(3,round((height-14)*level/20))
-                draw.rounded_rectangle((x+3,height-7-filled,x+7,height-7),radius=2,fill='#a899ff')
+                if level>0:draw.rounded_rectangle((x+3,height-7-filled,x+7,height-7),radius=2,fill='#a899ff')
             # Pillow's RGBa mode premultiplies each color channel by alpha.
             self.pixels=image.convert('RGBa').tobytes('raw','BGRa')
             self.key=key

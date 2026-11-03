@@ -47,7 +47,7 @@ class CompactUI:
         w=max(360,c.winfo_width());h=max(460,c.winfo_height());self.w=w;self.h=h
         self.ensure_footer();self.footer.place(x=10,y=h-47,width=w-20,height=35)
         self.lock_button.configure(text='解锁位置' if self.settings.get('position_locked') else '锁定位置')
-        top=210 if self.tab=='任务' else 117
+        top=210 if self.tab=='任务' else 155 if self.tab=='记录' else 117
         bottom=h-(111 if self.focus else 63)
         self.content_top=top;self.content_bottom=bottom
         rows=[] if self.tab=='日历' else self.get_rows();row_height={'任务':132,'商店':116,'背包':100,'记录':78,'日历':78}[self.tab]
@@ -90,6 +90,7 @@ class CompactUI:
             self.search.place_forget();self.search_hint.place_forget()
             self.text(14,89,{'商店':'给努力一个奖励','背包':'已兑换奖励券','记录':'领奖、兑换与专注流水','日历':self.data['date']+' · 每日完成日历'}[self.tab],10,SECOND)
             if self.tab=='商店':self.button(w-92,83,78,28,'＋ 商品',self.product,key='new-product')
+        if self.tab=='记录':self.button(14,117,w-28,28,getattr(self,'record_range_label','全部日期 · 筛选记录'),self.record_filter,key='record-filter')
         if self.tab=='日历':self.draw_calendar(w,bottom)
         c.create_rectangle(0,bottom,w,h,fill=INK,outline='')
         self.focus_clock_item=None
@@ -153,7 +154,7 @@ class CompactUI:
         result=self.modal('等级与经验',f'当前 Lv.{level} · {xp}/{required} XP，距离下一级还需 {required-xp} XP。',300)
         if not result:return
         dialog,body=result
-        tk.Label(body,text='每次获得任务奖励，1 代币 = 1 XP。\n每累计 200 XP 升一级。\n兑换商品只扣代币，不扣经验，也不会降级。\n专注计时本身不增加经验。',bg=SURFACE,fg=SECOND,font=(FONT,10),justify='left',wraplength=360).pack(anchor='w',pady=10)
+        tk.Label(body,text='每次获得任务奖励，1 代币 = 1 XP。\n升级所需 XP 依次为 200、300、400…\n每升一级，下一次要求增加 100 XP。\n兑换商品只扣代币，不扣经验，也不会降级。\n专注计时本身不增加经验。',bg=SURFACE,fg=SECOND,font=(FONT,10),justify='left',wraplength=360).pack(anchor='w',pady=10)
         self.form_button(dialog.action_bar,'知道了',dialog.destroy).pack(side='right')
 
     def type_filter_menu(self):

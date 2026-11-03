@@ -11,6 +11,7 @@ from collections import OrderedDict
 import time
 from questdock.focus_timer import FocusTimer
 from questdock.task_drag import TaskDrag
+from questdock.records import RecordsUI,record_rows
 from questdock.desktop_shell import DesktopShell
 from questdock.compact_ui import CompactUI
 from questdock.activity import ActivityUI
@@ -37,7 +38,7 @@ FONT='Microsoft YaHei UI'
 def rounded(c,x,y,w,h,r=12,**kw):
     return c.create_polygon(x+r,y,x+w-r,y,x+w,y,x+w,y+r,x+w,y+h-r,x+w,y+h,x+w-r,y+h,x+r,y+h,x,y+h,x,y+h-r,x,y+r,x,y,smooth=True,**kw)
 
-class App(TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
+class App(RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
     def __init__(self):
         self.hover=None; self.hits=[]; self.scroll=0; self.filter_index=0
         self.show_settings=False; self.toast_text=''; self.toast_job=None
@@ -133,7 +134,7 @@ class App(TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
             rows.sort(key=lambda t:(t['claimed'],not t.get('tracked',False)))
         elif self.tab=='商店':rows=list(self.data['shop'])
         elif self.tab=='背包':rows=list(reversed(self.data['bag']))
-        else:rows=list(reversed(self.data['history']))
+        else:rows=record_rows(self.data['history'],getattr(self,'record_start',''),getattr(self,'record_end',''))
         self.rows_cache=(key,rows);return rows
 
     def toggle_today(self,t):
