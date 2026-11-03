@@ -38,8 +38,11 @@ def raise_owned_dialog(window,activate=True):
     user.GetAncestor.argtypes=[wintypes.HWND,wintypes.UINT];user.GetAncestor.restype=wintypes.HWND
     user.SetWindowPos.argtypes=[wintypes.HWND,wintypes.HWND,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,wintypes.UINT]
     user.SetWindowPos.restype=wintypes.BOOL
+    user.RedrawWindow.argtypes=[wintypes.HWND,ctypes.c_void_p,wintypes.HANDLE,wintypes.UINT]
+    user.RedrawWindow.restype=wintypes.BOOL
     hwnd=user.GetAncestor(window.winfo_id(),2)
-    # HWND_TOPMOST, no movement/resizing; no polling or global focus capture.
-    if not user.SetWindowPos(hwnd,wintypes.HWND(-1),0,0,0,0,0x0001|0x0002|(0 if activate else 0x0010)):
+    # Explicitly expose and paint the borderless native wrapper on first open.
+    if not user.SetWindowPos(hwnd,wintypes.HWND(-1),0,0,0,0,0x0040|0x0001|0x0002|(0 if activate else 0x0010)):
         raise ctypes.WinError(ctypes.get_last_error())
+    user.RedrawWindow(hwnd,None,None,0x0001|0x0080|0x0100|0x0400)
     if activate:window.focus_force()

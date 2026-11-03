@@ -9,6 +9,38 @@ import json
 from tests.test_fixtures import sample_data
 
 class DesktopTests(unittest.TestCase):
+    def test_dialogs_visible_after_one_click_without_followup_input(self):
+        import ctypes
+        from ctypes import wintypes
+        user=ctypes.WinDLL('user32',use_last_error=True)
+        user.GetAncestor.argtypes=[wintypes.HWND,wintypes.UINT]
+        user.GetAncestor.restype=wintypes.HWND
+        user.IsWindowVisible.argtypes=[wintypes.HWND]
+        user.IsWindowVisible.restype=wintypes.BOOL
+        a=self.a;a.toggle_panel();a.root.update()
+        for tab,key in [('任务','new-task'),('任务','edit'),('商店','new-product'),('商店','product-edit'),('记录','record-filter'),('任务','level-info')]:
+            with self.subTest(button=key):
+                a.switch(tab);a.root.update()
+                hit=next(h for h in a.hits if h[0].startswith(key))
+                x=(hit[1]+hit[3])//2;y=(hit[2]+hit[4])//2
+                errors=[];observed=[]
+                def click():
+                    a.canvas.event_generate('<ButtonPress-1>',x=x,y=y)
+                    a.canvas.event_generate('<ButtonRelease-1>',x=x,y=y)
+                def observe():
+                    try:
+                        d=a.dialog
+                        observed.append(bool(d and d.winfo_ismapped() and user.IsWindowVisible(user.GetAncestor(d.winfo_id(),2))))
+                    except Exception as exc:errors.append(exc)
+                    finally:a.root.quit()
+                # Use the normal event loop. No update(), extra focus or mouse
+                # event between the single click and the visibility assertion.
+                a.root.after(10,click);a.root.after(250,observe)
+                a.root.mainloop()
+                self.assertFalse(errors)
+                self.assertEqual(observed,[True])
+                a.dialog.destroy();a.dialog=None
+
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(dir=Path(__file__).parent)
         app.DATA=Path(self.tmp.name)/'save.json'

@@ -498,13 +498,6 @@ class App(SettingsUI,RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,Des
         if self.dialog and self.dialog.winfo_exists():self.raise_dialog();return None
         d=tk.Toplevel(self.root,bg=SURFACE);d.withdraw();self.dialog=d;d.title(title);d.overrideredirect(True);d.configure(bg=LINE)
         d.attributes('-topmost',True);d.transient(self.root)
-        def owner_focus(e):
-            if e.widget.winfo_toplevel()==self.root and d.winfo_exists():
-                d.after_idle(lambda:self.raise_dialog() if d.winfo_exists() and self.dialog is d else None)
-        owner_binding=self.root.bind('<FocusIn>',owner_focus,add='+')
-        def cleanup_owner(e):
-            if e.widget is d:self.root.unbind('<FocusIn>',owner_binding)
-        d.bind('<Destroy>',cleanup_owner,add='+')
         height=min(height+36,self.root.winfo_screenheight()-80)
         x=max(0,min(self.root.winfo_x()+30,self.root.winfo_screenwidth()-480));y=max(0,min(self.root.winfo_y()+100,self.root.winfo_screenheight()-height-40))
         d.geometry(f'480x{height}+{x}+{y}');d.minsize(380,240)
@@ -574,8 +567,12 @@ class App(SettingsUI,RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,Des
         def show_ready():
             if d.winfo_exists():
                 d.update_idletasks();d.deiconify()
-                d.after_idle(self.raise_dialog)
-        d.after_idle(show_ready);return d,body
+                # Finish mapping, visibility and native painting in this callback.
+                # Do not leave activation behind a second idle callback or wait
+                # for another owner FocusIn / mouse event to expose the window.
+                d.update_idletasks()
+                if self.dialog is d:self.raise_dialog()
+        d.after(0,show_ready);return d,body
 
     def form_button(self,p,label,fn,primary=True):
         return FlatButton(p,text=label,command=fn,font=(FONT,10,'bold'),bg=VIOLET if primary else '#202638',fg=INK if primary else TEXT,activebackground='#b9acff' if primary else '#2c3449',activeforeground=INK if primary else TEXT,relief='flat',bd=0,padx=16,pady=9,cursor='hand2')

@@ -22,7 +22,7 @@ Tap the floating orb to plan your day, earn experience, and redeem rewards you c
 
 ---
 
-> V1.4.0: Sidebar settings with a draggable header and inline category/update controls. Filter records by activity type, sort by time, and scroll calendar details. Previously reported white borders/flashes still need real-world validation. Use the installer if an older client cannot update.
+> V1.4.1: Fix dialogs that only appeared after a second click, including task creation, editing, and record filters. Includes the V1.4.0 settings sidebar, record filters, and scrollable calendar details. Use the installer if an older client cannot update.
 
 ## Keep progress in view
 

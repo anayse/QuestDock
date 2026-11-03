@@ -7,6 +7,7 @@ from tests.test_fixtures import sample_data
 app.DATA=Path(__file__).resolve().parents[1]/'test-output'/'premium-preview.json'
 a=premium.App()
 a.preview_label='开发预览'
+if '--single-click-review' in sys.argv:a.preview_label='单击修复预览'
 from questdock.system_tray import SystemTray
 a.system_tray=SystemTray(a)
 a.data=sample_data()
