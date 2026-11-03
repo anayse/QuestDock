@@ -1,5 +1,5 @@
 from questdock.activity import snapshot_daily
-from questdock.task_types import DEFAULT_NAMES, migrate_types, sync_today, is_daily
+from questdock.task_types import DEFAULT_NAMES, migrate_types, sync_today, is_daily, should_reset
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 import json, os, uuid, datetime
@@ -101,7 +101,7 @@ class App:
         snapshot_daily(self.data)
         if self.data['date']!=today():
             for t in self.data['tasks']:
-                if is_daily(self.data,t): t.update(progress=0,claimed=False,rewarded_steps=0)
+                if should_reset(self.data,t,today()): t.update(progress=0,claimed=False,rewarded_steps=0)
             self.data['date']=today(); self.save()
         sync_today(self.data)
     def tick(self):

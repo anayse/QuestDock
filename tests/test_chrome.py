@@ -17,7 +17,7 @@ class ChromeTests(ShellTests):
         a=self.a;a.toggle_panel();a.root.geometry('360x460');a.root.update()
         a.edit_calendar_range();a.root.update()
         a.open_date_picker(0);a.root.update();picker=a.date_picker
-        self.assertTrue(picker.overrideredirect())
+        self.assertEqual(picker.winfo_class(),'Frame')
         self.assertIsNone(a.dialog)
         a.canvas.event_generate('<ButtonPress-1>',x=10,y=10);a.root.update()
         self.assertFalse(picker.winfo_exists())

@@ -1,3 +1,4 @@
+from questdock.flat_button import FlatButton
 """Work-sized panel: persistent native opacity slider, short chrome, virtual rows."""
 import tkinter as tk
 from questdock.styled_slider import OpacitySlider
@@ -17,13 +18,11 @@ class CompactUI:
         self.footer=tk.Frame(self.canvas,bg=INK)
         tk.Label(self.footer,text='不透明度',bg=INK,fg=SECOND,font=(FONT,9)).pack(side='left',padx=(4,3))
         self.opacity_readout=tk.StringVar(value=f'{round(self.opacity.get())}%')
-        self.lock_button=tk.Button(self.footer,text='解锁位置' if self.settings.get('position_locked') else '锁定位置',command=self.toggle_position_lock,bg=CARD,fg=TEXT,relief='flat',font=(FONT,9),cursor='hand2',padx=7,pady=5)
+        self.lock_button=FlatButton(self.footer,text='解锁位置' if self.settings.get('position_locked') else '锁定位置',command=self.toggle_position_lock,bg=CARD,fg=TEXT,relief='flat',font=(FONT,9),cursor='hand2',padx=7,pady=5)
         self.lock_button.pack(side='right',padx=(5,2))
         tk.Label(self.footer,textvariable=self.opacity_readout,bg=INK,fg=VIOLET,font=(FONT,9),width=4).pack(side='right')
         self.opacity_slider=OpacitySlider(self.footer,self.opacity,self.set_opacity,self.save)
         self.opacity_slider.pack(side='left',fill='x',expand=True)
-        self.footer.bind('<Enter>',lambda e:self.root.attributes('-alpha',max(.8,self.opacity.get()/100)))
-        self.footer.bind('<Leave>',lambda e:self.root.attributes('-alpha',self.opacity.get()/100))
 
     def summary(self):
         if getattr(self,'summary_cache',None) is None:
@@ -33,11 +32,18 @@ class CompactUI:
         return self.summary_cache
 
     def draw(self):
+        # Keep the previous frame until the replacement is complete.
+        previous=self.canvas.find_all()
+        self.draw_frame()
+        if previous:self.canvas.delete(*previous)
+        if getattr(self,'task_drag',None) and self.task_drag['active']:self.paint_task_drag()
+
+    def draw_frame(self):
         if self.draw_job is not None:
             self.root.after_cancel(self.draw_job);self.draw_job=None
-        if hasattr(self,'calendar_range_frame'):self.calendar_range_frame.place_forget()
+        if hasattr(self,'calendar_range_frame') and (self.tab!='日历' or self.calendar_mode()!='自定义' or self.show_settings):self.calendar_range_frame.place_forget()
         self.draw_count+=1
-        c=self.canvas;c.delete('all');self.hits=[];self.button_visuals={}
+        c=self.canvas;self.hits=[];self.button_visuals={}
         w=max(360,c.winfo_width());h=max(460,c.winfo_height());self.w=w;self.h=h
         self.ensure_footer();self.footer.place(x=10,y=h-47,width=w-20,height=35)
         self.lock_button.configure(text='解锁位置' if self.settings.get('position_locked') else '锁定位置')
@@ -67,11 +73,13 @@ class CompactUI:
         c.create_rectangle(0,0,w,top-5,fill=INK,outline='')
         self.text(14,12,'◇',17,VIOLET);self.text(39,15,'QUESTDOCK',10,TEXT,'bold')
         balance=self.text(w-122,24,str(self.data['coins']),10,GOLD,anchor='e')
-        self.fixed_icon('coin',self.canvas.bbox(balance)[0]-11,24,14)
-        self.button(w-110,9,30,28,'',self.toggle_settings,key='settings',quiet=True)
-        self.fixed_icon('gear',w-95,23,18)
-        self.button(w-76,9,28,28,'—',self.collapse,key='hide',quiet=True)
-        self.button(w-42,9,28,28,'×',self.quit,key='quit',quiet=True)
+        self.fixed_icon('coin',self.canvas.bbox(balance)[0]-12,23,16)
+        self.button(w-110,9,28,28,'',self.toggle_settings,key='settings',quiet=True)
+        self.fixed_icon('gear',w-96,23,16)
+        self.button(w-76,9,28,28,'',self.collapse,key='hide',quiet=True)
+        self.button(w-42,9,28,28,'',self.collapse,key='quit',quiet=True)
+        self.fixed_icon('minimize',w-62,23,18)
+        self.fixed_icon('close',w-28,23,18)
         for i,(tab,label) in enumerate([('任务','任务'),('商店','商店'),('背包','背包'),('日历','日历'),('记录','记录')]):
             width=(w-24)/5;x=12+i*width
             self.text(x+width/2,56,label,10,TEXT if tab==self.tab else DIM,anchor='center')
@@ -129,7 +137,9 @@ class CompactUI:
         if ready:self.button(w-96,109,82,24,f'领取 {ready} 项',self.claim_all,key='claim-all',color=GOLD)
         if not self.show_settings:
             self.search.place(x=14,y=140,width=w-122,height=27)
-            if not self.search_var.get() and self.root.focus_get()!=self.search:
+            # Native ttk popdowns have Tcl paths but no Python widget object.
+            # focus_get() raises KeyError while those lists own keyboard focus.
+            if not self.search_var.get() and str(self.root.tk.call('focus'))!=str(self.search):
                 self.search_hint.place(x=21,y=144,width=w-140,height=19);self.search_hint.lift()
             else:self.search_hint.place_forget()
         else:self.search.place_forget();self.search_hint.place_forget()
@@ -162,7 +172,9 @@ class CompactUI:
             label=self.text(w-24,y+9,str(t['reward'])+('/次' if t['target']>1 else ''),8,GOLD,anchor='ne')
             self.fixed_icon('coin',self.canvas.bbox(label)[0]-10,y+16,14)
         self.text(24,y+28,self.fit_text(t['title'],w-48,11,'bold'),11,SECOND if complete else TEXT,'bold')
-        self.text(24,y+51,self.fit_text(t['desc'],w-48,8),8,DIM)
+        from questdock.deadlines import deadline_text
+        detail=deadline_text(t)
+        self.text(24,y+51,self.fit_text((detail+' · ' if detail else '')+t['desc'],w-48,8),8,GOLD if detail=='已超时' else DIM)
         self.rect(24,y+76,w-116,3,LINE,r=1)
         ratio=min(1,t['progress']/max(1,t['target']))
         if ratio:self.rect(24,y+76,(w-116)*ratio,3,color,r=1)

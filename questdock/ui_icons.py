@@ -11,6 +11,12 @@ def icon(name,size):
     if name=='coin':
         draw.ellipse((2*scale,2*scale,n-2*scale,n-2*scale),fill='#edc583',outline='#b98b4e',width=scale)
         draw.ellipse((4*scale,4*scale,n-4*scale,n-4*scale),outline='#fff0b8',width=scale)
+    elif name in ('close','minimize'):
+        color='#c4cbe0';stroke=2*scale
+        if name=='close':
+            draw.line((n*.22,n*.22,n*.78,n*.78),fill=color,width=stroke)
+            draw.line((n*.78,n*.22,n*.22,n*.78),fill=color,width=stroke)
+        else:draw.line((n*.18,n*.5,n*.82,n*.5),fill=color,width=stroke)
     elif name=='info':
         draw.ellipse((scale,scale,n-scale,n-scale),outline='#9aa4bd',width=scale)
         draw.ellipse((n*.44,n*.24,n*.56,n*.36),fill='#b8b0e8')

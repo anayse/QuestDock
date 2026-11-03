@@ -1,3 +1,4 @@
+from questdock.flat_button import FlatButton
 """Daily completion snapshots, independent of reward collection."""
 import datetime as dt
 from questdock.task_types import is_daily
@@ -10,10 +11,10 @@ def snapshot_daily(data):
     for task in data['tasks']:
         if not is_daily(data,task):
             continue
-        if task['claimed'] or task['progress'] >= task['target']:
-            entries[task['id']] = task['title']
-        else:
-            entries.pop(task['id'], None)
+        for key in list(entries):
+            if key==task['id'] or key.startswith(task['id']+':'):entries.pop(key,None)
+        for step in range(min(task['progress'],task['target'])):
+            entries[task['id'] if task['target']==1 else task['id']+':'+str(step)]=task['title']+(f' · 第 {step+1} 步' if task['target']>1 else '')
 
 
 def calendar_days(today, offset=0, weeks=20):
@@ -89,20 +90,20 @@ class ActivityUI:
             self.date_picker=DatePicker(self.root,parse_date(value.get()),lambda day:value.set(day.isoformat()),anchor=self.calendar_fields[index])
         self.open_date_picker=pick
         for i,value in enumerate(self.calendar_values):
-            field=tk.Button(frame,textvariable=value,command=lambda n=i:pick(n),bg='#191f2e',fg='#eef0fa',activebackground='#30364b',activeforeground='#eef0fa',relief='flat',bd=0,font=('Segoe UI',9),cursor='hand2')
+            field=FlatButton(frame,textvariable=value,command=lambda n=i:pick(n),bg='#191f2e',fg='#eef0fa',activebackground='#30364b',activeforeground='#eef0fa',relief='flat',bd=0,font=('Segoe UI',9),cursor='hand2')
             field.grid(row=0,column=i*2,sticky='nsew');self.calendar_fields.append(field)
             frame.columnconfigure(i*2,weight=1)
             if i==0:tk.Label(frame,text='至',bg='#0d1019',fg='#9aa4bd').grid(row=0,column=1,padx=3)
         def apply():
             try:self.apply_calendar_range(*(v.get() for v in self.calendar_values))
             except ValueError as exc:self.toast(str(exc))
-        tk.Button(frame,text='应用',command=apply,bg='#2b2740',fg='#ac9cff',relief='flat',bd=0,font=('Microsoft YaHei UI',9),cursor='hand2').grid(row=0,column=3,padx=(6,0),ipadx=5,sticky='ns')
+        FlatButton(frame,text='应用',command=apply,bg='#2b2740',fg='#ac9cff',relief='flat',bd=0,font=('Microsoft YaHei UI',9),cursor='hand2').grid(row=0,column=3,padx=(6,0),ipadx=5,sticky='ns')
         frame.rowconfigure(0,weight=1)
 
     def move_calendar(self, delta):
         if self.calendar_mode()=='自定义':
             first,last=self.current_calendar_range()
-            last_page=((last-first).days+first.weekday())//140
+            last_page=((last-first).days+first.weekday())//42
             self.calendar_page=max(0,min(last_page,getattr(self,'calendar_page',0)-delta))
         else:
             offset=getattr(self,'calendar_offset',0)+delta
@@ -132,31 +133,29 @@ class ActivityUI:
         custom=mode=='自定义'
         if custom:
             start=first-dt.timedelta(days=first.weekday())
-            page=getattr(self,'calendar_page',0)
-            page_start=start+dt.timedelta(days=page*140)
-            length=min(140,(last-page_start).days+1)
-            days=[page_start+dt.timedelta(days=i) for i in range(length)]
-            cell=min(17,(w-54)/20);grid_bottom=218+7*cell
-            pages=((last-first).days+first.weekday())//140+1
+            pages=((last-start).days)//42+1
+            page=min(pages-1,max(0,getattr(self,'calendar_page',0)))
+            self.calendar_page=page
+            page_start=start+dt.timedelta(days=page*42)
+            days=[page_start+dt.timedelta(days=i) for i in range(min(42,(last-page_start).days+1))]
             self.text(w-16,177,f'{page+1}/{pages} 页',8,'#9aa4bd',anchor='ne')
-            for row,label in [(0,'一'),(2,'三'),(4,'五'),(6,'日')]:self.text(14,220+row*cell,label,7,'#8791a9')
+            rows=(len(days)+6)//7
         else:
             days=[first+dt.timedelta(days=i) for i in range((last-first).days+1)]
-            cell=(w-32)/7
             rows=1 if mode=='周' else (first.weekday()+len(days)+6)//7
-            row_height=min(34,max(18,(bottom-285)/rows))
-            grid_bottom=218+rows*row_height
-            for i,label in enumerate('一二三四五六日'):self.text(16+i*cell+cell/2,200,label,8,'#9aa4bd',anchor='n')
+        cell=(w-32)/7
+        row_height=min(34,max(18,(bottom-285)/max(1,rows)))
+        grid_bottom=218+rows*row_height
+        for i,label in enumerate('一二三四五六日'):self.text(16+i*cell+cell/2,200,label,8,'#9aa4bd',anchor='n')
         for i,day in enumerate(days):
             if day<first or day>last:continue
             key=day.isoformat();count=len(history.get(key,{}))
-            if custom:x=36+(i//7)*cell;y=218+(i%7)*cell;cw=cell-3;ch=cell-3
-            else:
-                index=i+first.weekday();x=16+(index%7)*cell;y=218+(index//7)*row_height;cw=cell-4;ch=row_height-3
+            index=i if custom else i+first.weekday()
+            x=16+(index%7)*cell;y=218+(index//7)*row_height;cw=cell-4;ch=row_height-3
             known=started<=key<=self.data['date']
             outline='#ac9cff' if key==getattr(self,'calendar_selected',None) else ('#65718a' if day==today else '')
             self.canvas.create_rectangle(x,y,x+cw,y+ch,fill=colors[min(4,count)] if known else '#101522',outline=outline)
-            if not custom:self.text(x+cw/2,y+ch/2,str(day.day),8,'#eef0fa' if known else '#69748a',anchor='center')
+            self.text(x+cw/2,y+ch/2,str(day.day),8,'#eef0fa' if known else '#69748a',anchor='center')
             self.hit('day'+key,x,y,cw,ch,lambda d=key:self.select_calendar(d))
         y=grid_bottom+10
         for i,color in enumerate(colors):self.rect(16+i*14,y,10,10,color,r=2)
@@ -174,4 +173,4 @@ class ActivityUI:
         available=max(0,int((bottom-y-35)/21));titles=list(entries.values())
         for i,title in enumerate(titles[:available]):self.text(18,y+25+i*21,self.fit_text('✓ '+title,w-36,9),9,'#83dfc2')
         if len(titles)>available:self.text(18,bottom-12,f'另有 {len(titles)-available} 项完成',8,'#9aa4bd')
-        elif not titles and y+35<bottom:self.text(18,y+25,'点击日期查看记录 · 达到目标即计入',8,'#8791a9')
+        elif not titles and y+35<bottom:self.text(18,y+25,'点击日期查看记录 · 每一步进度均计入',8,'#8791a9')

@@ -11,7 +11,7 @@ class DesktopShell:
     def configure_desktop(self):
         self.root.minsize(360,460)
         self.root.geometry(f"{self.settings.get('panel_width',380)}x{self.settings.get('panel_height',600)}")
-        self.root.resizable(not self.settings.get('position_locked',False),not self.settings.get('position_locked',False))
+        # Dragging and resizing are guarded in handlers; keep the native window style stable.
         self.root.bind('<Configure>',self.panel_configured,add='+')
         self.root.bind_all('<Control-Shift-R>',lambda e:self.recover_display())
         self.schedule_hide()
@@ -62,7 +62,7 @@ class DesktopShell:
         if not hasattr(self,'layered_orb') or not self.ball.winfo_ismapped():return
         text=self.orb.itemcget(self.orb_clock_item,'text')
         alpha=max(.85,self.opacity.get()/100) if self.orb_hover else self.opacity.get()/100
-        self.layered_orb.present(*self.orb_state,text,alpha)
+        self.layered_orb.present(*self.orb_state,text,alpha,self.dock_side if self.orb_hidden and self.dock_side in ('left','right') else None)
 
     def cancel_hide(self):
         if self.hide_job:self.root.after_cancel(self.hide_job);self.hide_job=None
@@ -70,14 +70,14 @@ class DesktopShell:
     def schedule_hide(self):
         self.cancel_hide()
         if self.dock_side and self.settings.get('edge_hide',True) and not self.menu_open and not self.dragging_ball:
-            self.hide_job=self.root.after(900,self.hide_ball)
+            self.hide_job=self.root.after(120,self.hide_ball)
 
     def hide_ball(self):
         self.hide_job=None
         if self.orb_hover or self.dragging_ball or self.menu_open or not self.dock_side or not self.settings.get('edge_hide',True):return
         x,y=dock_position(self.dock_side,*self.ball_anchor,BALL_SIZE,self.area,True,16)
         # Tk '-N' means distance from the RIGHT/BOTTOM, not absolute negative.
-        self.position_ball(x,y);self.orb_hidden=True
+        self.position_ball(x,y);self.orb_hidden=True;self.refresh_orb_surface()
 
     def position_ball(self,x,y):
         # wm geometry '+-N' denotes an absolute negative offset in Tk.
@@ -85,7 +85,7 @@ class DesktopShell:
 
     def reveal_ball(self):
         self.cancel_hide()
-        self.position_ball(*self.ball_anchor);self.orb_hidden=False
+        self.position_ball(*self.ball_anchor);self.orb_hidden=False;self.refresh_orb_surface()
 
     def orb_enter(self,e=None):
         self.orb_hover=True;self.reveal_ball()
@@ -154,6 +154,8 @@ class DesktopShell:
         self.settings.update(panel_x=x,panel_y=y,panel_width=width,panel_height=height)
         self.root.geometry(f'{width}x{height}+{x}+{y}')
         self.root.attributes('-alpha',self.opacity.get()/100)
+        from questdock.system_tray import enable_taskbar
+        enable_taskbar(self.root)
         self.root.deiconify();self.root.lift();self.root.focus_force();self.panel_visible=True;self.schedule_hide()
 
     def collapse(self):
@@ -177,7 +179,7 @@ class DesktopShell:
 
     def toggle_position_lock(self):
         self.remember_panel();locked=not self.settings.get('position_locked',False)
-        self.settings['position_locked']=locked;self.root.resizable(not locked,not locked)
+        self.settings['position_locked']=locked
         self.save();self.request_draw()
         if hasattr(self,'lock_button'):self.lock_button.configure(text='解锁位置' if locked else '锁定位置')
 

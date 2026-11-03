@@ -1,6 +1,6 @@
 # 开发与发布
 
-[返回首页](../README.md) · [架构说明](ARCHITECTURE.md)
+[返回首页](../README.md) · [架构说明](ARCHITECTURE.md) · [待办清单](../TODO.md)
 
 ## 环境与入口
 

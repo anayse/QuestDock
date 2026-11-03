@@ -22,6 +22,8 @@ Tap the floating orb to plan your day, earn experience, and redeem rewards you c
 
 ---
 
+> V1.3.0 adds long-press reordering, deadlines, weekly tasks and a system tray. Known issues: white borders in dropdowns and a white flash when opening the calendar remain unresolved. If updating an older client fails, use the new installer.
+
 ## Keep progress in view
 
 Your task list does not need to take over your screen. QuestDock stays at the edge of your desktop until you need it. Expand the panel, take a small step, and see your progress, tokens, and experience grow.
@@ -97,7 +99,7 @@ Task data stays on your computer:
 
 - **Application files and user data are separate.** Reinstalling, upgrading, and normal uninstallation preserve your task data. To change the installation directory, uninstall first, then install again.
 - **Automatic updates are off by default.** Enable them in **设置 → 版本与更新** (Settings → Version & updates), or check manually. Downloads run in the background. After verification, you confirm installation and restart.
-- **Releases remain available separately.** The current version is V1.2.2; V1.0 and V1.1 remain available. Users upgrading from V1.0/V1.1 to V1.2 need to run the new installer once.
+- **Releases remain available separately.** The current version is V1.3.0; V1.0 and V1.1 remain available. Users upgrading from V1.0/V1.1 to V1.2 need to run the new installer once.
 
 See the [user guide (中文)](docs/USER_GUIDE.md) for backups, migration, shortcuts, and troubleshooting. Release history is in the [changelog (中文)](CHANGELOG.md).
 

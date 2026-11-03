@@ -236,6 +236,45 @@ class DesktopTests(unittest.TestCase):
         a.root.update()
         self.assertEqual(a.dialog.title(),'编辑任务')
 
+    def test_custom_calendar_redraw_preserves_fields_and_item_count(self):
+        a=self.a;a.toggle_panel();a.root.update();a.switch('日历');a.set_calendar_mode('自定义');a.root.update()
+        frame=a.calendar_range_frame;unmapped=[]
+        frame.bind('<Unmap>',lambda e:unmapped.append(True))
+        count=len(a.canvas.find_all())
+        for _ in range(5):a.draw();a.root.update()
+        self.assertFalse(unmapped)
+        self.assertEqual(len(a.canvas.find_all()),count)
+        labels=[a.canvas.itemcget(i,'text') for i in a.canvas.find_all() if a.canvas.type(i)=='text']
+        self.assertIn('一',labels);self.assertIn('日',labels);self.assertIn('1',labels)
+
+    def test_lock_does_not_reconfigure_native_window(self):
+        from unittest.mock import Mock
+        a=self.a;a.toggle_panel();a.root.update();a.draw()
+        before=a.root.geometry();events=[]
+        a.root.bind('<Unmap>',lambda e:events.append(e.widget),add='+')
+        a.root.resizable=Mock()
+        a.lock_button.invoke();a.root.update()
+        self.assertTrue(a.settings['position_locked'])
+        a.lock_button.invoke();a.root.update()
+        self.assertFalse(a.settings['position_locked'])
+        a.root.resizable.assert_not_called()
+        self.assertNotIn(a.root,events);self.assertEqual(a.root.geometry(),before)
+
+    def test_redraw_with_native_dropdown_focus(self):
+        from questdock.dark_combobox import DarkCombobox
+        a=self.a;a.toggle_panel();a.root.update();a.edit(a.data['tasks'][0]);a.root.update()
+        def descendants(w):
+            for child in w.winfo_children():
+                yield child
+                yield from descendants(child)
+        field=next(w for w in descendants(a.dialog) if isinstance(w,DarkCombobox))
+        field.tk.call('ttk::combobox::Post',str(field));a.root.update()
+        popup=field.tk.call('ttk::combobox::PopdownWindow',str(field))
+        field.tk.call('focus','-force',popup+'.f.l')
+        a.draw();a.root.update()
+        self.assertTrue(a.canvas.find_all())
+        field.tk.call('ttk::combobox::Unpost',str(field))
+
     def test_title_fits_pixel_budget(self):
         a=self.a
         for text in ['宽字符标题'*20,'W'*100,'short']:

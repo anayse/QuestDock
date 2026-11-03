@@ -10,7 +10,8 @@ class UpdateUITests(test_desktop_shell.ShellTests):
         self.assertTrue(self.a.dialog.overrideredirect())
         self.assertIsNone(self.a.root.grab_current())
 
-    def test_automatic_update_is_opt_in(self):
+    def test_automatic_update_respects_explicit_opt_out(self):
+        self.a.settings['auto_update']=False
         self.a.check_updates=Mock()
         self.a.automatic_update()
         self.a.check_updates.assert_not_called()

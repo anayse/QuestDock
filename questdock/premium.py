@@ -1,3 +1,5 @@
+from questdock.dark_combobox import DarkCombobox
+from questdock.flat_button import FlatButton
 """QuestDock desktop shell: a custom-drawn, borderless mission interface."""
 import tkinter as tk
 from tkinter import ttk
@@ -8,6 +10,7 @@ import tkinter.font as tkfont
 from collections import OrderedDict
 import time
 from questdock.focus_timer import FocusTimer
+from questdock.task_drag import TaskDrag
 from questdock.desktop_shell import DesktopShell
 from questdock.compact_ui import CompactUI
 from questdock.activity import ActivityUI
@@ -34,7 +37,7 @@ FONT='Microsoft YaHei UI'
 def rounded(c,x,y,w,h,r=12,**kw):
     return c.create_polygon(x+r,y,x+w-r,y,x+w,y,x+w,y+r,x+w,y+h-r,x+w,y+h,x+w-r,y+h,x+r,y+h,x,y+h,x,y+h-r,x,y+r,x,y,smooth=True,**kw)
 
-class App(UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
+class App(TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
     def __init__(self):
         self.hover=None; self.hits=[]; self.scroll=0; self.filter_index=0
         self.show_settings=False; self.toast_text=''; self.toast_job=None
@@ -56,9 +59,9 @@ class App(UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
         self.root.bind('<Control-z>',self.undo_shortcut)
         for key,direction in [('Next',1),('Prior',-1),('Home','home'),('End','end')]:
             self.root.bind('<'+key+'>',lambda e,d=direction:self.keyboard_scroll(e,d))
-        self.root.protocol('WM_DELETE_WINDOW',self.quit)
+        self.root.protocol('WM_DELETE_WINDOW',self.collapse)
         self.root.bind_all('<Control-q>',lambda e:self.quit())
-        self.root.bind_all('<Alt-F4>',lambda e:self.quit())
+        self.root.bind_all('<Alt-F4>',lambda e:self.collapse())
         self.root.attributes('-topmost',self.settings.get('pinned',True))
         self.setup_style()
         self.configure_desktop()
@@ -68,7 +71,23 @@ class App(UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
             self.render()
         self.focus_restored=True
         self.start_update_service()
+        self.deadline_job=self.root.after(1000,self.refresh_deadlines)
         # Idle desktop: no perpetual animation timer.
+
+    def refresh_deadlines(self):
+        if self.closing:return
+        if self.root.state()=='normal' and self.tab=='任务' and any(t.get('deadline') for t in self.get_rows()):self.request_draw()
+        self.deadline_job=self.root.after(1000,self.refresh_deadlines)
+
+    def show_onboarding(self):
+        if self.root.state()=='withdrawn':self.toggle_panel()
+        result=self.modal('欢迎使用 QuestDock','从一个小任务开始，建立自己的奖励循环。',410)
+        if not result:return
+        dialog,body=result
+        tk.Label(body,text='1. 点击“新任务”，设置目标次数与每步奖励。\n2. 点击“今日”安排今天要做的任务。\n3. 长按任务卡片拖动排序；置顶任务优先显示。\n4. 推进任务获得代币，在商店兑换自己的奖励。\n5. 点击悬浮球展开面板，拖到屏幕边缘可收起。',bg=SURFACE,fg=TEXT,font=(FONT,10),justify='left',wraplength=365).pack(fill='x',pady=12)
+        def finish():
+            self.settings['onboarding_done']=True;self.save();dialog.destroy()
+        self.form_button(dialog.action_bar,'开始使用',finish).pack(side='right')
 
     def save(self):
         if self.focus:self.data['focus_session']=self.focus.snapshot()
@@ -185,7 +204,8 @@ class App(UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
         s.configure('Vertical.TScrollbar',background=LINE,troughcolor=SURFACE,bordercolor=SURFACE,lightcolor=LINE,darkcolor=LINE,arrowcolor=SECOND)
         s.layout('Vertical.TScrollbar',[('Vertical.Scrollbar.trough',{'sticky':'ns','children':[('Vertical.Scrollbar.thumb',{'expand':'1','sticky':'nswe'})]})])
         s.configure('Vertical.TScrollbar',width=6,borderwidth=0,arrowsize=0)
-        s.map('TCombobox',fieldbackground=[('readonly',CARD)],foreground=[('readonly',TEXT)])
+        s.configure('ComboboxPopdownFrame',background=SURFACE,borderwidth=0,relief='flat')
+        s.map('TCombobox',fieldbackground=[('readonly',CARD)],foreground=[('readonly',TEXT)],background=[('active',LINE),('pressed',LINE)],bordercolor=[('focus',VIOLET),('!focus',LINE)],lightcolor=[('focus',LINE),('!focus',LINE)],darkcolor=[('focus',LINE),('!focus',LINE)])
         self.root.option_add('*TCombobox*Listbox.background',CARD)
         self.root.option_add('*TCombobox*Listbox.foreground',TEXT)
         self.root.option_add('*TCombobox*Listbox.selectBackground','#383457')
@@ -201,7 +221,9 @@ class App(UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
 
     def quit(self):
         if self.closing:return
+        self.cancel_task_drag()
         self.closing=True
+        if hasattr(self,'system_tray'):self.system_tray.stop()
         if self.focus:self.focus.pause()
         self.remember_panel()
         try:
@@ -317,8 +339,14 @@ class App(UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
         self.panel_drag=(e.x_root,e.y_root,self.root.winfo_x(),self.root.winfo_y()) if e.y<40 and not self.pressed and not self.settings.get('position_locked',False) else None
         if self.pressed and self.pressed[0]=='opacity':self.slide_opacity(e.x)
         if self.pressed and self.pressed[0]=='scrollbar':self.drag_scroll(e.y)
+        self.arm_task_drag(e)
 
     def drag(self,e):
+        if getattr(self,'task_drag',None):
+            self.task_drag.update(x=e.x,y=e.y)
+            if self.task_drag['active']:self.paint_task_drag()
+            return
+
         if getattr(self,'pressed',None) and self.pressed[0]=='resize':
             if not self.settings.get('position_locked',False):self.root.geometry(f'{max(360,e.x)}x{max(460,e.y)}')
             return
@@ -330,6 +358,7 @@ class App(UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
 
     def release(self,e):
         h=getattr(self,'pressed',None);self.pressed=None;self.panel_drag=None
+        if self.finish_task_drag(e):return
         if h and h[0]=='opacity':self.save();return
         if h and h[0]=='scrollbar':return
         if h and h[1]<=e.x<=h[3] and h[2]<=e.y<=h[4]:h[5]()
@@ -353,9 +382,11 @@ class App(UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
         self.request_draw()
 
     def switch(self,n):
+        self.cancel_task_drag()
         self.tab=n;self.scroll=0;self.show_settings=False;self.draw()
 
     def filter(self,n):
+        self.cancel_task_drag()
         self.kind=n;self.scroll=0;self.draw()
 
     def pin_task(self,t):
@@ -446,7 +477,7 @@ class App(UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
 
     def modal(self,title,subtitle='',height=320):
         if self.dialog and self.dialog.winfo_exists():self.dialog.lift();return None
-        d=tk.Toplevel(self.root);self.dialog=d;d.title(title);d.overrideredirect(True);d.configure(bg=LINE)
+        d=tk.Toplevel(self.root,bg=SURFACE);d.withdraw();self.dialog=d;d.title(title);d.overrideredirect(True);d.configure(bg=LINE)
         d.attributes('-topmost',True);d.transient(self.root)
         x=max(0,min(self.root.winfo_x()+30,self.root.winfo_screenwidth()-440));y=max(0,min(self.root.winfo_y()+100,self.root.winfo_screenheight()-height-40))
         height=min(height,self.root.winfo_screenheight()-80)
@@ -497,10 +528,12 @@ class App(UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
         # Do not capture all app input: the orb and emergency exit stay usable.
         d.bind('<Escape>',lambda e:(d.destroy(),'break')[-1])
         d.protocol('WM_DELETE_WINDOW',d.destroy)
-        d.lift();d.focus_set();return d,body
+        def show_ready():
+            if d.winfo_exists():d.update_idletasks();d.deiconify();d.lift();d.focus_set()
+        d.after_idle(show_ready);return d,body
 
     def form_button(self,p,label,fn,primary=True):
-        return tk.Button(p,text=label,command=fn,font=(FONT,10,'bold'),bg=VIOLET if primary else CARD,fg=INK if primary else SECOND,activebackground='#c2b8ff' if primary else LINE,activeforeground=INK if primary else TEXT,relief='flat',bd=0,padx=14,pady=8,cursor='hand2')
+        return FlatButton(p,text=label,command=fn,font=(FONT,10,'bold'),bg=VIOLET if primary else CARD,fg=INK if primary else SECOND,activebackground='#c2b8ff' if primary else LINE,activeforeground=INK if primary else TEXT,relief='flat',bd=0,padx=14,pady=8,cursor='hand2')
 
     def confirm(self,title,desc,action):
         result=self.modal(title,desc,250)
@@ -519,11 +552,14 @@ class App(UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
         result=self.modal('编辑任务' if t else '开启一段新冒险','奖励修改仅影响之后获得的奖励，已领取的代币和经验保持不变。' if t else '把大目标拆成可推进的小步骤。',590)
         if not result:return
         d,body=result;fields={}
-        for key,label,default in [('title','任务标题',''),('reward','奖励代币 / 次（目标为 1 时完成后领取）',20),('target','目标次数 / 阶段',1),('kind','任务类型',self.type_names()[0]),('desc','任务描述','')]:
+        for key,label,default in [('title','任务标题',''),('reward','奖励代币 / 次（目标为 1 时完成后领取）',20),('target','目标次数 / 阶段',1),('kind','任务类型',self.type_names()[0]),('desc','任务描述',''),('deadline','截止日期与时间','')]:
             tk.Label(body,text=label,font=(FONT,9),bg=SURFACE,fg=SECOND).pack(anchor='w',pady=(7,4))
-            value=str(t[key] if t else default)
-            if key=='kind':
-                widget=ttk.Combobox(body,values=self.type_names(),state='readonly',font=(FONT,10));widget.set(value)
+            value=str(t.get(key,default) if t else default)
+            if key=='deadline':
+                from questdock.deadline_picker import DeadlinePicker
+                widget=DeadlinePicker(body,value)
+            elif key=='kind':
+                widget=DarkCombobox(body,values=self.type_names(),state='readonly',font=(FONT,10));widget.set(value)
             elif key=='desc':
                 widget=tk.Text(body,height=3,bg=CARD,fg=TEXT,insertbackground=TEXT,relief='flat',font=(FONT,10),padx=10,pady=7,wrap='word');widget.insert('1.0',value)
             else:
@@ -533,14 +569,18 @@ class App(UpdateUI,TypeUI,ActivityUI,CompactUI,DesktopShell,Core):
         def submit():
             try:
                 title=fields['title'].get().strip();target=int(fields['target'].get());reward=int(fields['reward'].get())
+                from questdock.deadlines import parse_deadline
+                deadline=parse_deadline(fields['deadline'].get())
                 if not title or target<1 or reward<0:raise ValueError
-            except ValueError:error.configure(text='请填写标题；目标为正整数，奖励为非负整数。');return
+            except ValueError:error.configure(text='请检查标题、目标、奖励与截止日期格式。');return
             values=dict(title=title,kind=fields['kind'].get(),target=target,reward=reward,desc=fields['desc'].get('1.0','end').strip())
             if t:
+                t['deadline']=deadline
                 t.setdefault('rewarded_steps',t['target'] if t['claimed'] else 0)
                 t.update(values);t['progress']=min(t['progress'],target)
                 t['claimed']=t['claimed'] and t['progress']>=target
-            else:self.data['tasks'].append(task(**values))
+            else:
+                created=task(**values);created['deadline']=deadline;self.data['tasks'].append(created)
             d.destroy();self.commit();self.toast('任务已更新' if t else '新任务已加入冒险日志')
             return True
         row=d.action_bar

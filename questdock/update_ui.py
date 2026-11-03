@@ -20,7 +20,7 @@ class UpdateUI:
         self.root.after(8000,self.automatic_update)
 
     def automatic_update(self):
-        if self.settings.get('auto_update',False):self.check_updates(silent=True)
+        if self.settings.get('auto_update',True):self.check_updates(silent=True)
         self.root.after(6*60*60*1000,self.automatic_update)
 
     def update_settings(self):
@@ -30,7 +30,7 @@ class UpdateUI:
         tk.Label(body,text='GitHub 发布仓库',bg='#141925',fg='#9aa4bd').pack(anchor='w',pady=(8,4))
         entry=ttk.Entry(body);entry.insert(0,self.settings.get('update_repository',DEFAULT_UPDATE_REPOSITORY));entry.pack(fill='x')
         tk.Label(body,text='填写 owner/repository 或完整 GitHub 地址；支持公开仓库。',bg='#141925',fg='#8791a9',wraplength=350,justify='left').pack(anchor='w',pady=6)
-        enabled=tk.BooleanVar(value=self.settings.get('auto_update',False))
+        enabled=tk.BooleanVar(value=self.settings.get('auto_update',True))
         tk.Checkbutton(body,text='自动检查并下载新版（每 6 小时）',variable=enabled,bg='#141925',fg='#eef0fa',activebackground='#141925',activeforeground='#eef0fa',selectcolor='#292f42').pack(anchor='w',pady=5)
         tk.Label(body,text='下载后点击“安装并重启”完成更新，任务存档保留。',bg='#141925',fg='#8791a9',wraplength=350,justify='left').pack(anchor='w',pady=4)
         tk.Label(body,textvariable=self.update_status,bg='#141925',fg='#edc583',wraplength=350,justify='left').pack(anchor='w',pady=10)
@@ -79,9 +79,20 @@ class UpdateUI:
         if kind=='ready':
             self.update_ready=value;self.update_status.set('V'+value[0]['version']+' 已下载并校验，可安装并重启。')
             self.toast('新版已准备好，请在设置 → 版本与更新中安装')
+            self.root.after(500,self.offer_update)
         elif kind=='current':self.update_status.set('当前已是最新正式版：'+DISPLAY_VERSION)
         else:self.update_status.set(value)
         if not silent and kind=='error':self.toast(value)
+
+    def offer_update(self):
+        if self.closing or not self.update_ready:return
+        version=self.update_ready[0]['version']
+        if getattr(self,'offered_version',None)==version:return
+        if self.dialog and self.dialog.winfo_exists():
+            self.root.after(3000,self.offer_update);return
+        self.offered_version=version
+        if self.root.state()=='withdrawn':self.toggle_panel()
+        self.confirm('发现新版 V'+version,'新版已下载并校验，是否安装并重启？取消后可在设置中稍后更新。',self.install_ready_update)
 
     def install_ready_update(self):
         if not self.update_ready:self.update_status.set('请先检查并下载新版。');return

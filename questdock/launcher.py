@@ -24,7 +24,12 @@ def main():
     with lock:
         try:
             from questdock.premium import App
-            App().root.mainloop()
+            application=App()
+            from questdock.system_tray import SystemTray
+            application.system_tray=SystemTray(application)
+            if not application.settings.get('onboarding_done'):
+                application.root.after(250,application.show_onboarding)
+            application.root.mainloop()
         finally:
             lock.seek(0);msvcrt.locking(lock.fileno(),msvcrt.LK_UNLCK,1)
 

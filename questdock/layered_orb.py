@@ -43,13 +43,13 @@ class LayeredOrb:
         self.hwnd=self.user.GetAncestor(window.winfo_id(),2)
         self.key=None;self.pixels=None;self.fonts={};self.last_alpha=None
 
-    def present(self,level,ready,hover,text,alpha):
+    def present(self,level,ready,hover,text,alpha,edge=None):
         rect=W.RECT()
         if not self.user.GetWindowRect(self.hwnd,C.byref(rect)):
             raise C.WinError(C.get_last_error())
         width=rect.right-rect.left;height=rect.bottom-rect.top
         if width<2 or height<2:return
-        key=(width,height,level,ready,hover,text)
+        key=(width,height,level,ready,hover,text,edge)
         if key!=self.key:
             image=artwork(width,level,ready,hover).copy()
             if height!=width:image=image.resize((width,height))
@@ -58,6 +58,13 @@ class LayeredOrb:
                 import os
                 self.fonts[size]=ImageFont.truetype(os.path.join(os.environ.get('WINDIR','C:/Windows'),'Fonts','segoeuib.ttf'),size)
             ImageDraw.Draw(image).text((width/2,height*41/56),text,font=self.fonts[size],fill='#ddd9f5',anchor='mm')
+            if edge:
+                from PIL import Image
+                image=Image.new('RGBA',(width,height));draw=ImageDraw.Draw(image)
+                x=width-13 if edge=='left' else 3
+                draw.rounded_rectangle((x,5,x+10,height-5),radius=5,fill='#242a42',outline='#ddd7ff',width=2)
+                filled=max(3,round((height-14)*level/20))
+                draw.rounded_rectangle((x+3,height-7-filled,x+7,height-7),radius=2,fill='#a899ff')
             # Pillow's RGBa mode premultiplies each color channel by alpha.
             self.pixels=image.convert('RGBa').tobytes('raw','BGRa')
             self.key=key

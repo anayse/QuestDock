@@ -42,6 +42,10 @@ try {
     if (-not $SkipLaunch) {
         $startInfo = New-Object Diagnostics.ProcessStartInfo
         $startInfo.FileName = $targetPath
+        $startInfo.UseShellExecute = $false
+        $startInfo.WorkingDirectory = [IO.Path]::GetDirectoryName($targetPath)
+        $startInfo.EnvironmentVariables['PYINSTALLER_RESET_ENVIRONMENT'] = '1'
+        foreach ($name in @('_PYI_APPLICATION_HOME_DIR','_PYI_PARENT_PROCESS_LEVEL','_PYI_ARCHIVE_FILE','_MEIPASS2')) { $startInfo.EnvironmentVariables.Remove($name) }
         $startInfo.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
         [Diagnostics.Process]::Start($startInfo) | Out-Null
     }

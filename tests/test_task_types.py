@@ -46,7 +46,7 @@ class TodayAndPickerTests(ShellTests):
         a=self.a;a.toggle_panel();a.edit_calendar_range();a.root.update()
         value=a.calendar_values[0];value.set('2024-02-01')
         a.open_date_picker(0);a.root.update();picker=a.date_picker
-        self.assertTrue(picker.overrideredirect())
+        self.assertEqual(picker.winfo_class(),'Frame')
         self.assertIn(29,picker.day_buttons)
         picker.day_buttons[29].invoke()
         self.assertEqual(value.get(),'2024-02-29');self.assertFalse(picker.winfo_exists())
