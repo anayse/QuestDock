@@ -1,23 +1,26 @@
-from questdock.dark_combobox import DarkCombobox
-from questdock.flat_button import FlatButton
 """Dark popup calendar; dates are selected rather than typed."""
 import calendar
 import datetime as dt
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font
+from questdock.dark_combobox import DarkCombobox, dismiss_other_popovers
+from questdock.flat_button import FlatButton
 
 
 class DatePicker(tk.Frame):
     def __init__(self,parent,selected,on_select,anchor=None):
         self.owner=parent.winfo_toplevel()
-        super().__init__(self.owner,bg='#191f2e',highlightbackground='#44405e',highlightthickness=1)
+        dismiss_other_popovers(self.owner)
+        super().__init__(self.owner,bg='#191f2e',highlightbackground='#44405e',
+                         highlightcolor='#44405e',highlightthickness=1,bd=0)
         self._overlay_host=True
+        self.anchor=anchor or parent
+        self.layout_job=None
         self.selected=selected;self.on_select=on_select
         # Keep day text legible when a high-DPI calendar is constrained by the
         # compact panel. Let the grid absorb the remaining space as padding.
         self.owner.update_idletasks()
-        max_pixels=max(12,min((self.owner.winfo_width()-40)//14,(self.owner.winfo_height()-80)//18))
-        self.calendar_font=('Microsoft YaHei UI',-min(round(self.winfo_fpixels('10p')),max_pixels))
+        self.calendar_font=font.Font(root=self.owner,family='Microsoft YaHei UI',size=self.font_size())
         self.year=tk.StringVar(value=str(selected.year));self.month=tk.StringVar(value=str(selected.month))
         top=tk.Frame(self,bg='#191f2e');top.pack(fill='x',padx=12,pady=12)
         self.button(top,'‹',lambda:self.move(-1)).pack(side='left')
@@ -37,27 +40,56 @@ class DatePicker(tk.Frame):
         for widget in (self,year,month):
             widget.bind('<Escape>',self.cancel)
         self.render();self.update_idletasks()
-        anchor=anchor or parent
-        width=min(self.winfo_reqwidth(),self.owner.winfo_width()-12)
-        height=min(self.winfo_reqheight(),self.owner.winfo_height()-12)
-        x=max(6,min(anchor.winfo_rootx()-self.owner.winfo_rootx(),self.owner.winfo_width()-width-6))
-        y=anchor.winfo_rooty()-self.owner.winfo_rooty()+anchor.winfo_height()+4
-        if y+height>self.owner.winfo_height()-6:y=max(6,anchor.winfo_rooty()-self.owner.winfo_rooty()-height-4)
-        def outside(e):
-            if not self.winfo_exists():return
-            if not (self.winfo_rootx()<=e.x_root<self.winfo_rootx()+self.winfo_width() and self.winfo_rooty()<=e.y_root<self.winfo_rooty()+self.winfo_height()):self.destroy()
-        self.outside_binding=self.owner.bind('<ButtonPress-1>',outside,add='+')
+        self.owner._open_calendar=self
+        self.outside_binding=self.owner.bind('<ButtonPress-1>',lambda e:dismiss_other_popovers(e.widget),add='+')
+        self.resize_binding=self.owner.bind('<Configure>',self.resize_calendar,add='+')
+        self.place_calendar()
+        self.show_job=self.after_idle(self.show_above_owner)
+
+    def font_size(self):
+        max_pixels=max(12,min((self.owner.winfo_width()-40)//14,(self.owner.winfo_height()-80)//18))
+        return -min(round(self.winfo_fpixels('10p')),max_pixels)
+
+    def resize_calendar(self,event):
+        if event.widget not in (self.owner,self.anchor):return
+        if event.widget is self.owner and (event.width,event.height)!=self.owner_size:
+            size=self.font_size()
+            if size!=self.calendar_font.cget('size'):self.calendar_font.configure(size=size)
+        if self.layout_job is None:self.layout_job=self.after_idle(self.place_calendar)
+
+    def place_calendar(self):
+        self.layout_job=None
+        anchor=self.anchor
+        if not anchor.winfo_exists():
+            self.destroy();return
+        self.owner_size=w,h=self.owner.winfo_width(),self.owner.winfo_height()
+        width=min(self.winfo_reqwidth(),max(1,w-12))
+        height=min(self.winfo_reqheight(),max(1,h-12))
+        x=max(6,min(anchor.winfo_rootx()-self.owner.winfo_rootx(),w-width-6))
+        anchor_y=anchor.winfo_rooty()-self.owner.winfo_rooty()
+        y=anchor_y+anchor.winfo_height()+4
+        if y+height>h-6:y=anchor_y-height-4
+        y=max(6,min(y,h-height-6))
         self.place(x=x,y=y,width=width,height=height)
-        self.after_idle(self.show_above_owner)
 
     def show_above_owner(self):
-        if self.winfo_exists():self.lift();self.focus_set()
+        self.show_job=None
+        self.lift()
+        if getattr(self.owner,'_open_dropdown',None) is None:self.focus_set()
 
     def cancel(self,event):
         self.destroy()
         return 'break'
 
     def destroy(self):
+        if getattr(self.owner,'_open_calendar',None) is self:
+            self.owner._open_calendar=None
+        if getattr(self,'show_job',None):
+            self.after_cancel(self.show_job);self.show_job=None
+        if self.layout_job:
+            self.after_cancel(self.layout_job);self.layout_job=None
+        if getattr(self,'resize_binding',None):
+            self.owner.unbind('<Configure>',self.resize_binding);self.resize_binding=None
         if getattr(self,'outside_binding',None):
             self.owner.unbind('<ButtonPress-1>',self.outside_binding);self.outside_binding=None
         super().destroy()

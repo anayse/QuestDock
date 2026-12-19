@@ -2,6 +2,41 @@ import tkinter as tk
 import unittest
 from questdock.dark_combobox import DarkCombobox
 class DropdownTests(unittest.TestCase):
+    def test_list_follows_resized_host_and_preserves_existing_bindings(self):
+        root=tk.Tk();self.addCleanup(root.destroy)
+        root.geometry('640x520')
+        root.bind('<Configure>',lambda e:None)
+        root.bind('<ButtonPress-1>',lambda e:None)
+        original={key:root.bind(key).strip() for key in ('<Configure>','<ButtonPress-1>')}
+        field=DarkCombobox(root,values=list(range(60)),width=5,state='readonly')
+        field.place(relx=1,rely=1,x=-12,y=-12,anchor='se')
+        field.current(40);root.update();field.open_list();root.update()
+        root.geometry('300x180');root.update()
+        popup=field.popup
+        self.assertTrue(popup.winfo_ismapped())
+        self.assertGreaterEqual(popup.winfo_x(),6)
+        self.assertLessEqual(popup.winfo_x()+popup.winfo_width(),root.winfo_width()-6)
+        self.assertGreaterEqual(popup.winfo_y(),6)
+        self.assertLess(popup.winfo_y()+popup.winfo_height(),field.winfo_y())
+        self.assertEqual(field.listing.curselection(),(40,))
+        field.destroy();root.update()
+        self.assertFalse(popup.winfo_exists())
+        self.assertIsNone(root._open_dropdown)
+        for key,binding in original.items():
+            self.assertEqual(root.bind(key).strip(),binding)
+
+    def test_click_on_a_flat_button_dismisses_list_and_still_invokes(self):
+        from questdock.flat_button import FlatButton
+        root=tk.Tk();self.addCleanup(root.destroy);root.geometry('400x400')
+        field=DarkCombobox(root,values=['a','b'],state='readonly');field.pack()
+        invoked=[]
+        button=FlatButton(root,text='应用',command=lambda:invoked.append(1));button.pack(side='bottom')
+        root.update();field.open_list();root.update()
+        button.event_generate('<ButtonPress-1>',x=4,y=4)
+        button.event_generate('<ButtonRelease-1>',x=4,y=4)
+        self.assertIsNone(field.popup)
+        self.assertEqual(invoked,[1])
+
     def test_inline_list_selection_and_close(self):
         root=tk.Tk();root.geometry('440x590');self.addCleanup(root.destroy)
         field=DarkCombobox(root,values=['每日','每周'],state='readonly');field.pack();root.update()

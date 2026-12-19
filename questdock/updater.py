@@ -49,7 +49,13 @@ def select_release(data,repo,current=VERSION):
         raise ValueError('下载地址与当前仓库不匹配。')
     size=asset.get('size',0)
     if not isinstance(size,int) or not 0<size<=MAX_DOWNLOAD:raise ValueError('安装包大小无效。')
-    return dict(version=tag.lstrip('vV'),url=url,sha256=digest[7:].lower(),size=size,notes=str(data.get('body') or '')[:4000])
+    release=dict(version=tag.lstrip('vV'),url=url,sha256=digest[7:].lower(),size=size,notes=str(data.get('body') or '')[:4000])
+    # Only use the numeric identifier from the matching asset. Never take an
+    # alternative host or URL from release metadata.
+    asset_id=asset.get('id')
+    if type(asset_id) is int and asset_id>0:
+        release['asset_api']=f'https://api.github.com/repos/{repository(repo)}/releases/assets/{asset_id}'
+    return release
 
 
 def _transient(exc):
@@ -65,7 +71,7 @@ def _retry(operation, on_status):
     """Only retry temporary network failures, on the update worker thread."""
     for attempt in range(len(RETRY_DELAYS) + 1):
         try:
-            return operation()
+            return operation(attempt)
         except (OSError, http.client.IncompleteRead) as exc:
             if isinstance(exc, urllib.error.HTTPError):
                 exc.close()
@@ -81,7 +87,7 @@ def _retry(operation, on_status):
 
 def check_release(repo,opener=urllib.request.urlopen,*,on_status=None):
     repo=repository(repo)
-    def fetch():
+    def fetch(attempt):
         with opener(request(f'https://api.github.com/repos/{repo}/releases/latest'),timeout=15) as response:
             return response.read(1024*1024+1)
     raw = _retry(fetch, on_status)
@@ -96,10 +102,14 @@ def download_release(release,folder,opener=urllib.request.urlopen,*,on_status=No
     folder=Path(folder)/('v'+release['version']);folder.mkdir(parents=True,exist_ok=True)
     target=folder/'QuestDock.exe';temporary=folder/'QuestDock.download'
 
-    def transfer():
+    def transfer(attempt):
         # Only resume bytes written by this invocation, never a stale partial file.
         offset = output.tell()
-        req = request(release['url'])
+        # Keep the same retry budget and checksum across both official routes.
+        alternate = attempt == 1 and release.get('asset_api')
+        req = request(alternate or release['url'])
+        if alternate:
+            req.add_header('Accept','application/octet-stream')
         req.add_header('Accept-Encoding', 'identity')
         if 0 < offset < expected:
             req.add_header('Range', f'bytes={offset}-')

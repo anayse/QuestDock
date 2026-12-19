@@ -16,6 +16,7 @@ from questdock.task_drag import TaskDrag
 from questdock.settings_ui import SettingsUI
 from questdock.records import RecordsUI,record_rows
 from questdock.desktop_shell import DesktopShell
+from questdock.desktop_geometry import child_geometry, move_window, work_area
 from questdock.compact_ui import CompactUI
 from questdock.activity import ActivityUI
 from questdock.task_types import TypeUI
@@ -360,13 +361,16 @@ class App(SettingsUI,RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,Des
             return
 
         if getattr(self,'pressed',None) and self.pressed[0]=='resize':
-            if not self.settings.get('position_locked',False):self.root.geometry(f'{max(360,e.x)}x{max(460,e.y)}')
+            if not self.settings.get('position_locked',False):
+                _,_,right,bottom=work_area(self.root)
+                width=max(360,min(e.x,right-self.root.winfo_x()))
+                height=max(460,min(e.y,bottom-self.root.winfo_y()))
+                self.root.geometry(f'{width}x{height}')
             return
         if getattr(self,'pressed',None) and self.pressed[0]=='opacity':self.slide_opacity(e.x);return
         if getattr(self,'pressed',None) and self.pressed[0]=='scrollbar':self.drag_scroll(e.y);return
         if getattr(self,'panel_drag',None):
-            sx,sy,x,y=self.panel_drag
-            self.root.geometry(f'+{max(0,min(self.root.winfo_screenwidth()-100,x+e.x_root-sx))}+{max(0,min(self.root.winfo_screenheight()-70,y+e.y_root-sy))}')
+            move_window(self.root,self.panel_drag,e)
 
     def release(self,e):
         h=getattr(self,'pressed',None);self.pressed=None;self.panel_drag=None
@@ -500,9 +504,8 @@ class App(SettingsUI,RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,Des
         if self.dialog and self.dialog.winfo_exists():self.raise_dialog();return None
         d=tk.Toplevel(self.root,bg=SURFACE);d.withdraw();self.dialog=d;d.title(title);d.overrideredirect(True);d.configure(bg=LINE)
         d.attributes('-topmost',True);d.transient(self.root)
-        height=min(height+36,self.root.winfo_screenheight()-80)
-        x=max(0,min(self.root.winfo_x()+30,self.root.winfo_screenwidth()-480));y=max(0,min(self.root.winfo_y()+100,self.root.winfo_screenheight()-height-40))
-        d.geometry(f'480x{height}+{x}+{y}');d.minsize(380,240)
+        d.geometry(child_geometry(self.root,480,height+36,30,100,(380,240)))
+        d.minsize(380,240)
         shell=tk.Frame(d,bg=SURFACE,padx=24,pady=20);shell.pack(fill='both',expand=True,padx=1,pady=1)
         header=tk.Frame(shell,bg=SURFACE);header.pack(fill='x')
         tk.Frame(shell,bg=VIOLET,height=3,width=28).pack(anchor='w',before=header,pady=(0,14))
@@ -521,10 +524,7 @@ class App(SettingsUI,RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,Des
                 d.drag_origin=(e.x_root,e.y_root,d.winfo_x(),d.winfo_y())
         def drag_move(e):
             if d.drag_origin is None:return
-            sx,sy,x,y=d.drag_origin
-            from questdock.desktop_geometry import clamp_position,work_area
-            x,y=clamp_position(x+e.x_root-sx,y+e.y_root-sy,d.winfo_width(),d.winfo_height(),work_area(d))
-            d.geometry(f'+{x}+{y}')
+            move_window(d,d.drag_origin,e)
         d.bind('<ButtonPress-1>',drag_start,add='+')
         d.bind('<B1-Motion>',drag_move,add='+')
         d.bind('<ButtonRelease-1>',lambda e:setattr(d,'drag_origin',None),add='+')

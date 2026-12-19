@@ -6,7 +6,7 @@ https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-updatelayeredwi
 import ctypes as C
 from ctypes import wintypes as W
 from PIL import ImageDraw, ImageFont
-from questdock.orb_art import artwork
+from questdock.orb_art import artwork, edge_artwork
 
 
 class BitmapHeader(C.Structure):
@@ -49,22 +49,18 @@ class LayeredOrb:
             raise C.WinError(C.get_last_error())
         width=rect.right-rect.left;height=rect.bottom-rect.top
         if width<2 or height<2:return
-        key=(width,height,level,ready,hover,text,edge)
+        key=(width,height,level,edge) if edge else (width,height,level,ready,hover,text)
         if key!=self.key:
-            image=artwork(width,level,ready,hover).copy()
-            if height!=width:image=image.resize((width,height))
-            size=max(9,round(width*10/56))
-            if size not in self.fonts:
-                import os
-                self.fonts[size]=ImageFont.truetype(os.path.join(os.environ.get('WINDIR','C:/Windows'),'Fonts','segoeuib.ttf'),size)
-            ImageDraw.Draw(image).text((width/2,height*41/56),text,font=self.fonts[size],fill='#ddd9f5',anchor='mm')
             if edge:
-                from PIL import Image
-                image=Image.new('RGBA',(width,height));draw=ImageDraw.Draw(image)
-                x=width-13 if edge=='left' else 3
-                draw.rounded_rectangle((x,5,x+10,height-5),radius=5,fill='#242a42',outline='#ddd7ff',width=2)
-                filled=max(3,round((height-14)*level/20))
-                if level>0:draw.rounded_rectangle((x+3,height-7-filled,x+7,height-7),radius=2,fill='#a899ff')
+                image=edge_artwork(width,height,level,edge)
+            else:
+                image=artwork(width,level,ready,hover).copy()
+                if height!=width:image=image.resize((width,height))
+                size=max(9,round(width*10/56))
+                if size not in self.fonts:
+                    import os
+                    self.fonts[size]=ImageFont.truetype(os.path.join(os.environ.get('WINDIR','C:/Windows'),'Fonts','segoeuib.ttf'),size)
+                ImageDraw.Draw(image).text((width/2,height*41/56),text,font=self.fonts[size],fill='#ddd9f5',anchor='mm')
             # Pillow's RGBa mode premultiplies each color channel by alpha.
             self.pixels=image.convert('RGBa').tobytes('raw','BGRa')
             self.key=key

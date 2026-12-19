@@ -4,6 +4,27 @@ from PIL import Image, ImageDraw
 
 
 @lru_cache(maxsize=48)
+def edge_artwork(width, height, level, edge):
+    """Confine the collapsed indicator to the 16/56 part facing its screen."""
+    if edge not in ('left', 'right', 'top', 'bottom'):
+        raise ValueError('Unknown docking edge')
+    scale=4
+    image=Image.new('RGBA',(56*scale,56*scale))
+    draw=ImageDraw.Draw(image)
+    x=43 if edge in ('left','top') else 3
+    def box(l,t,r,b):
+        return tuple(round(v*scale) for v in (l,t,r,b))
+    draw.rounded_rectangle(box(x,5,x+10,51),radius=5*scale,fill='#242a42',
+                           outline='#ddd7ff',width=2*scale)
+    if level>0:
+        filled=max(3,42*min(20,level)/20)
+        draw.rounded_rectangle(box(x+3,49-filled,x+7,49),radius=2*scale,fill='#a899ff')
+    if edge in ('top','bottom'):
+        image=image.transpose(Image.Transpose.ROTATE_270)
+    return image.resize((width,height),Image.Resampling.LANCZOS)
+
+
+@lru_cache(maxsize=48)
 def artwork(size, level, ready, hover):
     scale=4
     image=Image.new('RGBA',(size*scale,size*scale))

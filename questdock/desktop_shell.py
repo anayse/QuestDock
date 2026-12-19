@@ -3,7 +3,7 @@ import tkinter as tk
 from PIL import ImageTk
 from questdock.orb_art import artwork
 from questdock.layered_orb import LayeredOrb
-from questdock.desktop_geometry import clamp_position, dock_position, nearest_edge, work_area
+from questdock.desktop_geometry import clamp_position, dock_position, nearest_edge, work_area, recover_window
 
 BALL_SIZE=56
 
@@ -19,18 +19,23 @@ class DesktopShell:
     def create_ball(self):
         if self.settings.get('desktop_layout_version')!=2:
             self.settings.update(panel_width=380,panel_height=600,desktop_layout_version=2)
-        self.area=work_area(self.root)
         self.hide_job=None;self.move_job=None;self.pending_move=None;self.lock_job=None
         self.orb_hover=False;self.orb_hidden=False;self.dragged=False;self.dragging_ball=False;self.menu_open=False
         self.dock_side=self.settings.get('dock_side')
         if self.dock_side not in ('left','right','top','bottom'):self.dock_side=None
         self.ball=tk.Toplevel(self.root);self.ball.overrideredirect(True)
         self.ball.configure(bg='#ff00ff');self.ball.attributes('-transparentcolor','#ff00ff');self.ball.attributes('-topmost',True)
-        x,y=clamp_position(self.settings.get('ball_x',self.area[0]),self.settings.get('ball_y',180),BALL_SIZE,BALL_SIZE,self.area)
-        if 'dock_side' not in self.settings:self.dock_side=nearest_edge(x,y,BALL_SIZE,self.area,32)
-        if self.dock_side:x,y=dock_position(self.dock_side,x,y,BALL_SIZE,self.area)
-        self.ball_anchor=(x,y)
-        self.ball.geometry(f'{BALL_SIZE}x{BALL_SIZE}{x:+d}{y:+d}')
+        if 'ball_x' in self.settings and 'ball_y' in self.settings:
+            self.ball_anchor=(self.settings['ball_x'],self.settings['ball_y'])
+        else:
+            left,top,_,_=work_area(self.root)
+            self.ball_anchor=(left,top+180)
+        self.refresh_ball_anchor()
+        if 'dock_side' not in self.settings:
+            self.dock_side=nearest_edge(*self.ball_anchor,BALL_SIZE,self.area,32)
+            if self.dock_side:self.ball_anchor=dock_position(self.dock_side,*self.ball_anchor,BALL_SIZE,self.area)
+        x,y=self.ball_anchor
+        self.ball.geometry(f'{BALL_SIZE}x{BALL_SIZE}+{x}+{y}')
         self.orb=tk.Canvas(self.ball,width=BALL_SIZE,height=BALL_SIZE,bg='#ff00ff',highlightthickness=0,cursor='hand2')
         self.ball.bind('<ButtonPress-1>',self.ball_press);self.ball.bind('<B1-Motion>',self.ball_drag);self.ball.bind('<ButtonRelease-1>',self.ball_release)
         self.ball.bind('<Enter>',self.orb_enter);self.ball.bind('<Leave>',self.orb_leave)
@@ -62,7 +67,39 @@ class DesktopShell:
         if not hasattr(self,'layered_orb') or not self.ball.winfo_ismapped():return
         text=self.orb.itemcget(self.orb_clock_item,'text')
         alpha=max(.85,self.opacity.get()/100) if self.orb_hover else self.opacity.get()/100
-        self.layered_orb.present(*self.orb_state,text,alpha,self.dock_side if self.orb_hidden and self.dock_side in ('left','right') else None)
+        self.layered_orb.present(*self.orb_state,text,alpha,self.dock_side if self.orb_hidden else None)
+
+    def refresh_ball_anchor(self):
+        # Always use the exposed orb's center. Its hidden window can extend
+        # into a neighboring monitor, and the task panel may live elsewhere.
+        x,y=self.ball_anchor
+        self.area=work_area(self.root,(x+BALL_SIZE//2,y+BALL_SIZE//2))
+        if self.dock_side:
+            self.ball_anchor=dock_position(self.dock_side,x,y,BALL_SIZE,self.area)
+        else:
+            self.ball_anchor=clamp_position(x,y,BALL_SIZE,BALL_SIZE,self.area)
+
+    def tick(self):
+        # Reuse the existing day-change check to recover an idle orb after a
+        # display disconnect, including when both the orb and panel are hidden.
+        super().tick()
+        if self.dragging_ball or self.menu_open:return
+        previous=self.ball_anchor
+        self.refresh_ball_anchor()
+        if self.ball_anchor!=previous:
+            if self.orb_hidden:self.hide_ball()
+            else:self.position_ball(*self.ball_anchor)
+        if self.root.state()!='normal':return
+        dialog=getattr(self,'dialog',None)
+        if dialog and dialog.winfo_exists() and not getattr(dialog,'drag_origin',None):
+            recover_window(dialog)
+        if self.show_settings:
+            if not getattr(self,'settings_drag',None):recover_window(self.root)
+        elif not getattr(self,'panel_drag',None):
+            x,y=self.root.winfo_x(),self.root.winfo_y()
+            left,top,right,bottom=work_area(self.root,(x,y))
+            if not (left<=x<right and top<=y<bottom):
+                self.place_panel()
 
     def cancel_hide(self):
         if self.hide_job:self.root.after_cancel(self.hide_job);self.hide_job=None
@@ -75,6 +112,7 @@ class DesktopShell:
     def hide_ball(self):
         self.hide_job=None
         if self.orb_hover or self.dragging_ball or self.menu_open or not self.dock_side or not self.settings.get('edge_hide',True):return
+        self.refresh_ball_anchor()
         x,y=dock_position(self.dock_side,*self.ball_anchor,BALL_SIZE,self.area,True,16)
         # Tk '-N' means distance from the RIGHT/BOTTOM, not absolute negative.
         self.position_ball(x,y);self.orb_hidden=True;self.refresh_orb_surface()
@@ -85,6 +123,7 @@ class DesktopShell:
 
     def reveal_ball(self):
         self.cancel_hide()
+        self.refresh_ball_anchor()
         self.position_ball(*self.ball_anchor);self.orb_hidden=False;self.refresh_orb_surface()
 
     def orb_enter(self,e=None):
@@ -109,26 +148,30 @@ class DesktopShell:
 
     def ball_press(self,e):
         self.reveal_ball();self.dragging_ball=True;self.dragged=False
-        self.area=work_area(self.root)
         self.drag_start=(e.x_root,e.y_root,*self.ball_anchor)
 
-    def queue_ball_move(self,x,y):
-        self.pending_move=(x,y)
+    def queue_ball_move(self,x,y,pointer):
+        self.pending_move=(x,y,pointer)
         if self.move_job is None:self.move_job=self.root.after(16,self.flush_ball_move)
 
     def flush_ball_move(self):
         self.move_job=None
         if self.pending_move:
-            self.ball_anchor=self.pending_move;self.pending_move=None;self.position_ball(*self.ball_anchor)
+            x,y,pointer=self.pending_move
+            self.pending_move=None
+            self.area=work_area(self.root,pointer)
+            self.ball_anchor=clamp_position(x,y,BALL_SIZE,BALL_SIZE,self.area)
+            self.position_ball(*self.ball_anchor)
 
     def ball_drag(self,e):
         sx,sy,x,y=self.drag_start;dx=e.x_root-sx;dy=e.y_root-sy
         if abs(dx)+abs(dy)>5:self.dragged=True
         if self.settings.get('position_locked',False):return
         if self.dragged:
-            self.dock_side=None;self.queue_ball_move(*clamp_position(x+dx,y+dy,BALL_SIZE,BALL_SIZE,self.area))
+            self.dock_side=None;self.queue_ball_move(x+dx,y+dy,(e.x_root,e.y_root))
 
     def ball_release(self,e=None):
+        if e is not None and self.dragged:self.ball_drag(e)
         if self.move_job:self.root.after_cancel(self.move_job);self.move_job=None
         self.flush_ball_move();self.dragging_ball=False
         if self.settings.get('position_locked',False) and self.dragged:self.schedule_hide();return
@@ -140,19 +183,28 @@ class DesktopShell:
             self.save();self.schedule_hide()
         else:self.toggle_panel()
 
+    def place_panel(self):
+        saved='panel_x' in self.settings and 'panel_y' in self.settings
+        if saved:
+            x,y=self.settings['panel_x'],self.settings['panel_y']
+            area=work_area(self.root,(x,y))
+        else:
+            area=self.area
+            x,y=self.ball_anchor
+            x+=BALL_SIZE+8
+        width=max(360,min(self.settings.get('panel_width',380),area[2]-area[0]-12))
+        height=max(460,min(self.settings.get('panel_height',600),area[3]-area[1]-46))
+        if not saved and x+width>area[2]:x=self.ball_anchor[0]-width-8
+        x,y=clamp_position(x,y,width,height+32,area)
+        self.settings.update(panel_x=x,panel_y=y,panel_width=width,panel_height=height)
+        self.root.geometry(f'{width}x{height}+{x}+{y}')
+
     def toggle_panel(self):
         if self.root.state()=='normal':self.collapse();return
         previous_day=self.data['date'];self.reset_day()
         if previous_day!=self.data['date']:self.render()
-        self.reveal_ball();self.area=work_area(self.root)
-        width=min(max(360,self.settings.get('panel_width',380)),self.area[2]-self.area[0]-12)
-        height=min(max(460,self.settings.get('panel_height',600)),self.area[3]-self.area[1]-46)
-        x=self.settings.get('panel_x',self.ball_anchor[0]+BALL_SIZE+8)
-        y=self.settings.get('panel_y',self.ball_anchor[1])
-        if 'panel_x' not in self.settings and x+width>self.area[2]:x=self.ball_anchor[0]-width-8
-        x,y=clamp_position(x,y,width,height+32,self.area)
-        self.settings.update(panel_x=x,panel_y=y,panel_width=width,panel_height=height)
-        self.root.geometry(f'{width}x{height}+{x}+{y}')
+        self.reveal_ball()
+        self.place_panel()
         self.root.attributes('-alpha',self.opacity.get()/100)
         from questdock.system_tray import enable_taskbar
         enable_taskbar(self.root)
@@ -178,7 +230,7 @@ class DesktopShell:
 
     def restore_panel_position(self):
         self.lock_job=None
-        if self.settings.get('position_locked',False):self.root.geometry(f"+{self.settings['panel_x']}+{self.settings['panel_y']}")
+        if self.settings.get('position_locked',False) and not self.show_settings:self.place_panel()
 
     def toggle_position_lock(self):
         self.remember_panel();locked=not self.settings.get('position_locked',False)

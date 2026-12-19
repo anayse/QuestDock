@@ -1,7 +1,8 @@
+import ctypes
 import unittest
 from unittest.mock import Mock, patch
 
-from questdock.desktop_geometry import clamp_position, dock_position, nearest_edge, work_area
+from questdock.desktop_geometry import _MonitorInfo, clamp_position, dock_position, nearest_edge, work_area
 
 
 class DesktopGeometryTests(unittest.TestCase):
@@ -64,6 +65,35 @@ class DesktopGeometryTests(unittest.TestCase):
         root.winfo_screenheight.return_value = 720
         with patch('questdock.desktop_geometry.os.name', 'nt'), patch('questdock.desktop_geometry._windows_work_area', side_effect=OSError('unavailable')):
             self.assertEqual(work_area(root), (0, 0, 1280, 720))
+            self.assertEqual(work_area(root,(-700,120)), (0, 0, 1280, 720))
+
+    @patch('questdock.desktop_geometry.os.name', 'nt')
+    @patch('questdock.desktop_geometry._monitor_api')
+    def test_native_window_and_pointer_resolve_independent_work_areas(self, lookup):
+        root=Mock()
+        root.winfo_id.return_value=731
+        api=lookup.return_value
+        api.MonitorFromWindow.return_value=11
+        api.MonitorFromPoint.return_value=12
+        areas={11:(0,0,1920,1040),12:(-1540,-300,0,600)}
+
+        def get_info(handle, pointer):
+            info=ctypes.cast(pointer,ctypes.POINTER(_MonitorInfo)).contents
+            self.assertEqual(info.cbSize,ctypes.sizeof(_MonitorInfo))
+            info.rcWork.left,info.rcWork.top,info.rcWork.right,info.rcWork.bottom=areas[handle]
+            return True
+
+        api.GetMonitorInfoW.side_effect=get_info
+        self.assertEqual(work_area(root),areas[11])
+        api.MonitorFromWindow.assert_called_once_with(731,2)
+        self.assertEqual(work_area(root,(-800,-170)),areas[12])
+        point,flags=api.MonitorFromPoint.call_args.args
+        self.assertEqual((point.x,point.y,flags),(-800,-170,2))
+        # A taskbar move changes rcWork without changing the monitor handle.
+        areas[12]=(-1600,-260,0,600)
+        self.assertEqual(work_area(root,(-800,-170)),areas[12])
+        root.winfo_id.assert_called_once()
+        root.winfo_screenwidth.assert_not_called()
 
 
 if __name__ == '__main__':

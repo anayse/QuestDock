@@ -55,6 +55,39 @@ class UpdateTests(unittest.TestCase):
                 self.assertFalse((path.parent/'QuestDock.download').exists())
 
     @patch('questdock.updater.time.sleep')
+    def test_retry_uses_same_github_asset_and_continues_at_verified_range(self,sleep):
+        body=b'MZabcdefgh'
+        data=self.release(body=body)
+        data['assets'][0].update(id=123,url='https://example.invalid/other')
+        release=select_release(data,'anayse/QuestDock')
+        tail=io.BytesIO(body[4:])
+        tail.status=206
+        tail.headers={'Content-Range':'bytes 4-9/10'}
+        opener=Mock(side_effect=[io.BytesIO(body[:4]),tail])
+        with tempfile.TemporaryDirectory() as folder:
+            result=download_release(release,folder,opener)
+            self.assertEqual(result.read_bytes(),body)
+        self.assertEqual(opener.call_args_list[0].args[0].full_url,release['url'])
+        retry=opener.call_args_list[1].args[0]
+        self.assertEqual(retry.full_url,'https://api.github.com/repos/anayse/QuestDock/releases/assets/123')
+        self.assertEqual(retry.get_header('Accept'),'application/octet-stream')
+        self.assertEqual(retry.get_header('Range'),'bytes=4-')
+
+    @patch('questdock.updater.time.sleep')
+    def test_retry_returns_to_browser_url_without_extra_attempts(self,sleep):
+        data=self.release()
+        data['assets'][0]['id']=123
+        release=select_release(data,'anayse/QuestDock')
+        opener=Mock(side_effect=TimeoutError())
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(ValueError):download_release(release,folder,opener)
+        self.assertEqual([c.args[0].full_url for c in opener.call_args_list],
+                         [release['url'],release['asset_api'],release['url']])
+        for invalid in (True,0,-1,'123','123/../../x',None):
+            data['assets'][0]['id']=invalid
+            self.assertNotIn('asset_api',select_release(data,'anayse/QuestDock'))
+
+    @patch('questdock.updater.time.sleep')
     def test_metadata_handshake_timeout_and_remote_disconnect(self,sleep):
         data=self.release()
         opener=Mock(side_effect=[urllib.error.URLError(TimeoutError('handshake')),

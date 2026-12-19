@@ -3,7 +3,7 @@ import tkinter as tk
 from questdock.flat_button import FlatButton
 from questdock.slim_scrollbar import SlimScrollbar
 from questdock.styled_slider import OpacitySlider
-from questdock.desktop_geometry import clamp_position, work_area
+from questdock.desktop_geometry import child_geometry, move_window
 
 BG='#141925'; INK='#0d1019'; TEXT='#eef0fa'; MUTED='#9aa4bd'
 FONT='Microsoft YaHei UI'
@@ -15,13 +15,8 @@ class SettingsUI:
             if self.root.state()!='normal':self.toggle_panel()
             self.root.update_idletasks()
             self.remember_panel()
-            self.settings_geometry=self.root.geometry()
             self.show_settings=True
-            width=min(720,self.root.winfo_screenwidth()-32)
-            height=min(max(560,self.root.winfo_height()),self.root.winfo_screenheight()-80)
-            x=max(0,min(self.root.winfo_x(),self.root.winfo_screenwidth()-width))
-            y=max(0,min(self.root.winfo_y(),self.root.winfo_screenheight()-height-40))
-            self.root.geometry(f'{width}x{height}+{x}+{y}')
+            self.root.geometry(child_geometry(self.root,720,max(560,self.root.winfo_height()),0,0,(360,460)))
             self.settings_surface=tk.Frame(self.canvas,bg=BG)
             header=tk.Frame(self.settings_surface,bg=INK,padx=20,pady=14)
             header.pack(fill='x')
@@ -57,12 +52,7 @@ class SettingsUI:
             sx,sy,x,y=self.settings_drag
             if (sx,sy)==(event.x_root,event.y_root) and (x,y)==(self.root.winfo_x(),self.root.winfo_y()):
                 return 'break'
-            x,y=clamp_position(x+event.x_root-sx,y+event.y_root-sy,
-                               self.root.winfo_width(),self.root.winfo_height(),work_area(self.root))
-            self.root.geometry(f'+{x}+{y}')
-            # Restore the compact size at the new position when settings closes.
-            size=self.settings_geometry.split('+')[0].split('-')[0]
-            self.settings_geometry=f'{size}+{x}+{y}'
+            x,y=move_window(self.root,self.settings_drag,event)
             self.settings.update(panel_x=x,panel_y=y)
         return 'break'
 
@@ -74,7 +64,7 @@ class SettingsUI:
     def close_settings(self):
         if not self.show_settings:return
         self.settings_surface.destroy()
-        self.root.geometry(self.settings_geometry)
+        self.place_panel()
         self.root.attributes('-alpha',self.opacity.get()/100)
         self.root.update_idletasks()
         self.show_settings=False

@@ -22,7 +22,7 @@ Tap the floating orb to plan your day, earn experience, and redeem rewards you c
 
 ---
 
-> **V1.4.3** Update settings now show download progress. The app retries interrupted transfers and resumes from the last received byte when the server supports it.
+> **V1.4.4** The orb and panel remember their screens independently. Calendars and dropdowns adapt as you resize the window. Interrupted downloads can resume through the GitHub release asset API.
 
 ## Keep progress in view
 
@@ -175,7 +175,7 @@ See the [architecture guide (中文)](docs/ARCHITECTURE.md) for module relations
 
 ## Scope and feedback
 
-The current implementation targets Windows desktops. Edge docking uses the primary monitor's work area. Shop rewards are personal commitments, not payments or purchases. The calendar keeps existing entries and excludes undated progress from before the upgrade.
+QuestDock runs on Windows desktops. The orb docks to the screen under the pointer, including displays to the left of or above the primary screen. Visual checks across physical displays with different scaling factors are still pending. You redeem rewards yourself. The app never makes purchases. The calendar keeps existing entries and excludes undated progress from before the upgrade.
 
 Report problems or suggestions through [Issues](https://github.com/anayse/QuestDock/issues), including your application version, Windows display scaling, and steps to reproduce. Remove personal task content before sharing screenshots or logs. For code contributions, start with the [development guide (中文)](docs/DEVELOPMENT.md).
 

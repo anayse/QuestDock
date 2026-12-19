@@ -1,5 +1,6 @@
 """Flat button feedback without native sunken relief or palette changes."""
 import tkinter as tk
+from questdock.dark_combobox import dismiss_other_popovers
 
 class FlatButton(tk.Button):
     def __init__(self,parent,**kwargs):
@@ -35,6 +36,7 @@ class FlatButton(tk.Button):
     def _leave(self,e=None):super().configure(bg=self._base)
     def _press(self,e):
         if str(self.cget('state'))!='disabled':
+            dismiss_other_popovers(self)
             self._down=True;super().configure(bg=self.cget('activebackground'))
         return 'break'
     def _release(self,e):
