@@ -116,7 +116,9 @@ class App(SettingsUI,RecordsUI,TaskDrag,UpdateUI,TypeUI,ActivityUI,CompactUI,Des
         if not self.closing:self.draw()
 
     def focus_search(self,e=None):
-        self.tab='任务';self.show_settings=False;self.draw()
+        if self.show_settings:
+            return 'break'  # Keep the settings editor and its unsaved fields intact.
+        self.tab='任务';self.draw()
         self.search.focus_set();self.search.selection_range(0,'end')
         return 'break'
 

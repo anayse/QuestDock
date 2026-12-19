@@ -80,7 +80,7 @@ class UpdateUI:
         self.update_busy=False
         if kind=='ready':
             self.update_ready=value;self.update_status.set('V'+value[0]['version']+' 已下载并校验，可安装并重启。')
-            self.toast('新版已准备好，请在设置 → 版本与更新中安装')
+            self.toast('新版已准备好，请在设置 → 版本与自动更新中安装')
             self.root.after(500,self.offer_update)
         elif kind=='current':self.update_status.set('当前已是最新正式版：'+DISPLAY_VERSION)
         else:self.update_status.set(value)
@@ -94,9 +94,9 @@ class UpdateUI:
             self.root.after(3000,self.offer_update);return
         self.offered_version=version
         if self.root.state()=='withdrawn':self.toggle_panel()
-        self.confirm('发现新版 V'+version,'新版已下载并校验，是否安装并重启？取消后可在设置中稍后更新。',self.install_ready_update)
+        self.install_ready_update(automatic=True)
 
-    def install_ready_update(self):
+    def install_ready_update(self, *, automatic=False):
         if not self.update_ready:self.update_status.set('请先检查并下载新版。');return
         if not getattr(sys,'frozen',False):self.update_status.set('源码运行模式不覆盖 Python；请使用发布版 EXE 更新。');return
         release,source=self.update_ready
@@ -111,4 +111,7 @@ class UpdateUI:
                 subprocess.Popen(['powershell.exe','-NoProfile','-NonInteractive','-WindowStyle','Hidden','-ExecutionPolicy','Bypass','-File',str(script),'-Source',str(source),'-Target',sys.executable,'-Sha256',release['sha256'],'-AppProcessId',str(os.getpid()),'-Version',release['version']],startupinfo=startup,creationflags=subprocess.CREATE_NO_WINDOW)
             except OSError as exc:self.toast('无法启动更新：'+str(exc));return
             self.quit()
-        self.confirm('安装并重启',f"将从 {DISPLAY_VERSION} 更新至 V{release['version']}。当前任务会保存，旧程序保留为 QuestDock.previous.exe。",install)
+        title='发现新版 V'+release['version'] if automatic else '安装并重启'
+        message=f"已校验 V{release['version']}，是否从 {DISPLAY_VERSION} 更新并重启？任务将保存，旧程序将备份。"
+        if automatic:message+='取消后可在设置中稍后安装。'
+        self.confirm(title,message,install)

@@ -22,7 +22,7 @@ Tap the floating orb to plan your day, earn experience, and redeem rewards you c
 
 ---
 
-> V1.4.1: Fix dialogs that only appeared after a second click, including task creation, editing, and record filters. Includes the V1.4.0 settings sidebar, record filters, and scrollable calendar details. Use the installer if an older client cannot update.
+> **V1.4.2** The calendar now counts new steps across all task types. This release also improves compact date pickers and sidebar controls, and removes the duplicate update confirmation.
 
 ## Keep progress in view
 
@@ -37,7 +37,7 @@ Use **Daily Tasks** for recurring habits, **Story Quests** for milestones, and *
 | **Today's plan** | Pick tasks manually or add them automatically by category. The orb and progress bar reflect the same daily plan. |
 | **Progress and levels** | Earn tokens and XP for each step of a multi-step task. Each level costs progressively more XP: 200, 300, 400, and so on. |
 | **Reward shop** | Define your own rewards and prices, redeem them with tokens, and use them from your inventory. |
-| **Completion calendar** | Browse daily-task completion history by week, month, or a custom date range. |
+| **Completion calendar** | See steps completed across all categories by week, month, or custom date range. Select a day for details. |
 | **Focus timer** | Start a 25-minute session, pause or resume it, and record the result in your activity history. |
 
 **Your quests are yours to create.** A fresh installation contains no preset personal tasks. Default categories and general shop items are included. Existing users keep their local data when upgrading.
@@ -99,8 +99,8 @@ Task data stays on your computer:
 ```
 
 - **Application files and user data are separate.** Reinstalling, upgrading, and normal uninstallation preserve your task data. To change the installation directory, uninstall first, then install again.
-- **Automatic updates are off by default.** Enable them in **设置 → 版本与更新** (Settings → Version & updates), or check manually. Downloads run in the background. After verification, you confirm installation and restart.
-- **Releases remain available separately.** The current version is V1.3.1; V1.0 and V1.1 remain available. Users upgrading from V1.0/V1.1 to V1.2 need to run the new installer once.
+- **Automatic checks are on by default.** Existing opt-outs are preserved. Use **设置 → 版本与自动更新** to change this or check manually. After a verified download, confirm once to install and restart.
+- **Previous releases remain available.** If an older client cannot update itself, quit it and run the latest installer.
 
 See the [user guide (中文)](docs/USER_GUIDE.md) for backups, migration, shortcuts, and troubleshooting. Release history is in the [changelog (中文)](CHANGELOG.md).
 
@@ -174,7 +174,7 @@ See the [architecture guide (中文)](docs/ARCHITECTURE.md) for module relations
 
 ## Scope and feedback
 
-The current implementation targets Windows desktops. Edge docking uses the primary monitor's work area. Shop rewards are personal commitments, not payments or purchases. The completion calendar tracks daily tasks and does not invent history from before tracking was available.
+The current implementation targets Windows desktops. Edge docking uses the primary monitor's work area. Shop rewards are personal commitments, not payments or purchases. The calendar keeps existing entries and excludes undated progress from before the upgrade.
 
 Report problems or suggestions through [Issues](https://github.com/anayse/QuestDock/issues), including your application version, Windows display scaling, and steps to reproduce. Remove personal task content before sharing screenshots or logs. For code contributions, start with the [development guide (中文)](docs/DEVELOPMENT.md).
 

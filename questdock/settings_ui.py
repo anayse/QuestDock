@@ -55,6 +55,8 @@ class SettingsUI:
     def move_settings_drag(self,event):
         if self.settings_drag and not self.settings.get('position_locked',False):
             sx,sy,x,y=self.settings_drag
+            if (sx,sy)==(event.x_root,event.y_root) and (x,y)==(self.root.winfo_x(),self.root.winfo_y()):
+                return 'break'
             x,y=clamp_position(x+event.x_root-sx,y+event.y_root-sy,
                                self.root.winfo_width(),self.root.winfo_height(),work_area(self.root))
             self.root.geometry(f'+{x}+{y}')
@@ -73,6 +75,7 @@ class SettingsUI:
         if not self.show_settings:return
         self.settings_surface.destroy()
         self.root.geometry(self.settings_geometry)
+        self.root.attributes('-alpha',self.opacity.get()/100)
         self.root.update_idletasks()
         self.show_settings=False
         self.draw()

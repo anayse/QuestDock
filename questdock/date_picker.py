@@ -13,6 +13,11 @@ class DatePicker(tk.Frame):
         super().__init__(self.owner,bg='#191f2e',highlightbackground='#44405e',highlightthickness=1)
         self._overlay_host=True
         self.selected=selected;self.on_select=on_select
+        # Keep day text legible when a high-DPI calendar is constrained by the
+        # compact panel. Let the grid absorb the remaining space as padding.
+        self.owner.update_idletasks()
+        max_pixels=max(12,min((self.owner.winfo_width()-40)//14,(self.owner.winfo_height()-80)//18))
+        self.calendar_font=('Microsoft YaHei UI',-min(round(self.winfo_fpixels('10p')),max_pixels))
         self.year=tk.StringVar(value=str(selected.year));self.month=tk.StringVar(value=str(selected.month))
         top=tk.Frame(self,bg='#191f2e');top.pack(fill='x',padx=12,pady=12)
         self.button(top,'‹',lambda:self.move(-1)).pack(side='left')
@@ -20,11 +25,17 @@ class DatePicker(tk.Frame):
         month=DarkCombobox(top,textvariable=self.month,values=list(range(1,13)),width=3,state='readonly');month.pack(side='left',padx=4)
         year.bind('<<ComboboxSelected>>',lambda e:self.render());month.bind('<<ComboboxSelected>>',lambda e:self.render())
         self.button(top,'›',lambda:self.move(1)).pack(side='left')
-        self.grid_frame=tk.Frame(self,bg='#191f2e');self.grid_frame.pack(padx=12)
-        footer=tk.Frame(self,bg='#191f2e');footer.pack(fill='x',padx=12,pady=12)
+        self.grid_frame=tk.Frame(self,bg='#191f2e')
+        footer=tk.Frame(self,bg='#191f2e');footer.pack(side='bottom',fill='x',padx=12,pady=12)
+        self.grid_frame.pack(fill='both',expand=True,padx=12)
+        for column in range(7):
+            self.grid_frame.columnconfigure(column,weight=1,uniform='days')
+        for row in range(1,7):
+            self.grid_frame.rowconfigure(row,weight=1,uniform='weeks')
         self.button(footer,'选今天',lambda:self.choose(dt.date.today())).pack(side='left')
         self.button(footer,'取消',self.destroy).pack(side='right')
-        self.bind('<Escape>',lambda e:(self.destroy(),'break')[-1])
+        for widget in (self,year,month):
+            widget.bind('<Escape>',self.cancel)
         self.render();self.update_idletasks()
         anchor=anchor or parent
         width=min(self.winfo_reqwidth(),self.owner.winfo_width()-12)
@@ -42,13 +53,19 @@ class DatePicker(tk.Frame):
     def show_above_owner(self):
         if self.winfo_exists():self.lift();self.focus_set()
 
+    def cancel(self,event):
+        self.destroy()
+        return 'break'
+
     def destroy(self):
         if getattr(self,'outside_binding',None):
             self.owner.unbind('<ButtonPress-1>',self.outside_binding);self.outside_binding=None
         super().destroy()
 
     def button(self,parent,text,command,selected=False):
-        return FlatButton(parent,text=text,command=command,bg='#ac9cff' if selected else '#202638',fg='#0d1019' if selected else '#eef0fa',activebackground='#39344e',activeforeground='#eef0fa',relief='flat',bd=0,font=('Microsoft YaHei UI',10),padx=7,pady=6)
+        button=FlatButton(parent,text=text,command=command,bg='#ac9cff' if selected else '#202638',fg='#0d1019' if selected else '#eef0fa',activebackground='#39344e',activeforeground='#eef0fa',relief='flat',bd=0,font=self.calendar_font,padx=7,pady=6)
+        button.bind('<Escape>',self.cancel)
+        return button
 
     def move(self,delta):
         value=(int(self.year.get())-1)*12+int(self.month.get())-1+delta
@@ -60,12 +77,16 @@ class DatePicker(tk.Frame):
     def render(self):
         for child in self.grid_frame.winfo_children():child.destroy()
         for col,label in enumerate('一二三四五六日'):
-            tk.Label(self.grid_frame,text=label,bg='#191f2e',fg='#a9a3c4',width=3).grid(row=0,column=col,pady=4)
+            tk.Label(self.grid_frame,text=label,bg='#191f2e',fg='#a9a3c4',font=self.calendar_font).grid(row=0,column=col,pady=4)
         year,month=int(self.year.get()),int(self.month.get())
         self.day_buttons={}
-        for row,week in enumerate(calendar.monthcalendar(year,month),1):
+        weeks=calendar.monthcalendar(year,month)
+        weeks += [[0]*7 for _ in range(6-len(weeks))]
+        for row,week in enumerate(weeks,1):
             for col,day in enumerate(week):
-                if not day:continue
+                if not day:
+                    tk.Label(self.grid_frame,text='',bg='#191f2e',font=self.calendar_font,padx=7,pady=6).grid(row=row,column=col,padx=2,pady=2,sticky='nsew')
+                    continue
                 date=dt.date(year,month,day)
                 button=self.button(self.grid_frame,str(day),lambda d=date:self.choose(d),date==self.selected)
                 button.grid(row=row,column=col,padx=2,pady=2,sticky='nsew');self.day_buttons[day]=button

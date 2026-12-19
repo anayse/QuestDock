@@ -35,6 +35,9 @@ python -m unittest tests.test_desktop_geometry tests.test_focus_timer tests.test
 # 全量回归，包括真实 Tk 窗口
 python -m unittest discover -s tests -t . -v
 
+# 两个独立打包程序之间的安装与重启测试（模拟下载，隔离存档，不写注册表）
+python -m tests.verify_update_restart
+
 # 安装路径规则与 PowerShell 语法
 .\tests\test_install_paths.ps1
 ```
@@ -75,7 +78,7 @@ EXE 与 ZIP 必须使用同一个安装器。ZIP 只包含安装器和说明，�
 
 ## 版本与发布流程
 
-`questdock/version.py` 是唯一版本号来源，当前正式版为 `1.2.0`。V1.0 保留为最初的稳定基线。
+`questdock/version.py` 是唯一版本号来源，正式版本以 GitHub Releases 为准。V1.0 保留为最初的稳定基线。
 
 1. 在独立开发分支修改代码，补充有意义的回归测试。
 2. 发布前递增版本号，更新根目录 `CHANGELOG.md`，不重写历史 Release。

@@ -108,7 +108,8 @@ class CompactUI:
         if self.tab=='任务':self.mission_header(w)
         else:
             self.search.place_forget();self.search_hint.place_forget()
-            self.text(14,89,{'商店':'给努力一个奖励','背包':'已兑换奖励券','记录':'领奖、兑换与专注流水','日历':self.data['date']+' · 每日完成日历'}[self.tab],10,SECOND)
+            if self.tab!='日历':
+                self.text(14,89,{'商店':'给努力一个奖励','背包':'已兑换奖励券','记录':'领奖、兑换与专注流水'}[self.tab],10,SECOND)
             if self.tab=='商店':self.button(w-92,83,78,28,'＋ 商品',self.product,key='new-product')
         if self.tab=='记录':
             self.button(14,117,w-130,28,self.fit_text(getattr(self,'record_range_label','全部日期 · 筛选记录'),w-148,9),self.record_filter,key='record-filter')
@@ -125,7 +126,7 @@ class CompactUI:
         self.text(14,h-59,'保存失败 · 点击重试' if self.save_error else '1% 近透明  ·  100% 不透明',7,GOLD if self.save_error else DIM,anchor='w')
         if self.save_error:self.hit('retry-save',12,h-69,185,21,lambda:(self.save(),self.draw()))
         self.text(w-14,h-59,'Ctrl+Q 退出',7,DIM,anchor='e')
-        if self.toast_text:
+        if self.toast_text and self.tab!='日历':
             y=bottom-42;self.hit('toast-shield',12,y,w-24,38,lambda:None)
             self.rect(12,y,w-24,38,'#292b46',VIOLET,9)
             self.text(24,y+19,self.fit_text(self.toast_text,w-(108 if self.undo_record else 48),9),9,TEXT,anchor='w')

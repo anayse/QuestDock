@@ -3,6 +3,17 @@ from tests.test_desktop_shell import ShellTests
 
 
 class SidebarTests(ShellTests):
+    def test_desktop_settings_do_not_override_panel_opacity_or_lose_editor(self):
+        a=self.a
+        a.change_opacity(40)
+        a.open_desktop_settings();a.root.update()
+        a.type_settings();a.edit_type('每日任务');a.root.update()
+        a.focus_search()
+        self.assertTrue(a.show_settings)
+        self.assertTrue(a.settings_surface.winfo_ismapped())
+        a.close_settings();a.root.update()
+        self.assertAlmostEqual(float(a.root.attributes('-alpha')),0.4,places=2)
+
     def test_header_drag_and_position_lock(self):
         a=self.a;a.open_settings();a.root.geometry('+100+100');a.root.update()
         header=a.settings_header

@@ -1,6 +1,40 @@
 """Update controls use disposable saves and never contact the network."""
+import tempfile
+import unittest
+from pathlib import Path
 from unittest.mock import Mock,patch
+from questdock.update_ui import UpdateUI
 from tests import test_desktop_shell
+
+
+class InstallConfirmationTests(unittest.TestCase):
+    def test_auto_offer_and_manual_install_each_need_one_confirmation(self):
+        for automatic in (True,False):
+            with self.subTest(automatic=automatic), tempfile.TemporaryDirectory() as tmp:
+                a=UpdateUI()
+                a.root=Mock()
+                a.closing=False
+                a.dialog=None
+                a.save_error=False
+                a.save=Mock()
+                a.quit=Mock()
+                a.confirm=Mock()
+                a.update_ready=({'version':'2.0.0','sha256':'0'*64},Path(tmp)/'QuestDock.exe')
+                with patch('questdock.update_ui.sys.frozen',True,create=True), patch('questdock.update_ui.subprocess') as process:
+                    process.STARTUPINFO.return_value.dwFlags=0
+                    process.STARTF_USESHOWWINDOW=1
+                    if automatic:
+                        a.offer_update()
+                        a.offer_update()
+                    else:a.install_ready_update()
+                    a.confirm.assert_called_once()
+                    process.Popen.assert_not_called()
+                    a.quit.assert_not_called()
+                    a.confirm.call_args.args[2]()
+                    a.confirm.assert_called_once()
+                    a.save.assert_called_once()
+                    process.Popen.assert_called_once()
+                    a.quit.assert_called_once()
 
 
 class UpdateUITests(test_desktop_shell.ShellTests):

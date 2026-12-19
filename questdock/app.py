@@ -1,4 +1,4 @@
-from questdock.activity import snapshot_daily
+from questdock.activity import migrate_activity, snapshot_daily
 from questdock.task_types import DEFAULT_NAMES, migrate_types, sync_today, is_daily, should_reset
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
@@ -29,6 +29,7 @@ class App:
                 from questdock.notices import show_notice
                 show_notice('存档读取失败','存档无法读取。为保护原数据，程序将退出。',self.root); self.root.destroy(); raise SystemExit
         migrate_types(self.data)
+        migrate_activity(self.data)
         self.settings=self.data.setdefault('settings',{})
         self.opacity=tk.DoubleVar(value=self.settings.get('opacity',95))
         self.create_ball()
@@ -99,10 +100,20 @@ class App:
         self._saved_payload=payload
     def reset_day(self):
         snapshot_daily(self.data)
-        if self.data['date']!=today():
+        new_day = today()
+        if self.data['date'] != new_day:
+            previous = self.data['activity_floor']
+            carried = {}
             for t in self.data['tasks']:
-                if should_reset(self.data,t,today()): t.update(progress=0,claimed=False,rewarded_steps=0)
-            self.data['date']=today(); self.save()
+                if should_reset(self.data, t, new_day):
+                    t.update(progress=0,claimed=False,rewarded_steps=0)
+                else:
+                    # Redoing an older step must not count it on a second day.
+                    count = max(previous.get(t['id'], 0), t['progress'])
+                    if count:
+                        carried[t['id']] = count
+            self.data.update(date=new_day, activity_floor=carried)
+            self.save()
         sync_today(self.data)
     def tick(self):
         if self.data['date']!=today(): self.reset_day(); self.render()

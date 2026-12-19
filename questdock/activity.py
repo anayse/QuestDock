@@ -1,20 +1,40 @@
-from questdock.flat_button import FlatButton
-"""Daily completion snapshots, independent of reward collection."""
+"""Daily step counts, independent of reward collection and reset periods."""
 import datetime as dt
-from questdock.task_types import is_daily
+from questdock.flat_button import FlatButton
+from questdock.task_types import migrate_types
+
+
+def migrate_activity(data):
+    """Do not assign undated progress in pre-upgrade saves to the current day."""
+    if 'activity_floor' in data:
+        return
+    daily = {rule['name'] for rule in migrate_types(data) if rule.get('reset_daily')}
+    recorded = data.get('daily_activity', {}).get(data['date'], {})
+    recorded_ids = {key.partition(':')[0] for key in recorded}
+    data['activity_floor'] = {
+        t['id']: t['progress'] for t in data['tasks']
+        if t['progress'] and t['kind'] not in daily and t['id'] not in recorded_ids
+    }
 
 
 def snapshot_daily(data):
     day = data['date']
     data.setdefault('activity_started', day)
-    entries = data.setdefault('daily_activity', {}).setdefault(day, {})
+    history = data.setdefault('daily_activity', {})
+    floor = data.setdefault('activity_floor', {})
+    # Preserve snapshots of removed tasks. Rebuild only the current day's
+    # live entries so undo, renaming, and repeated saves are idempotent.
+    live = {task['id'] for task in data['tasks']}
+    entries = {key: title for key, title in history.get(day, {}).items()
+               if key.partition(':')[0] not in live}
     for task in data['tasks']:
-        if not is_daily(data,task):
-            continue
-        for key in list(entries):
-            if key==task['id'] or key.startswith(task['id']+':'):entries.pop(key,None)
-        for step in range(min(task['progress'],task['target'])):
-            entries[task['id'] if task['target']==1 else task['id']+':'+str(step)]=task['title']+(f' · 第 {step+1} 步' if task['target']>1 else '')
+        task_id = task['id']
+        for step in range(floor.get(task_id, 0), min(task['progress'], task['target'])):
+            if task['target'] == 1:
+                entries[task_id] = task['title']
+            else:
+                entries[f'{task_id}:{step}'] = f"{task['title']} · 第 {step+1} 步"
+    history[day] = entries
 
 
 def calendar_days(today, offset=0, weeks=20):
@@ -119,16 +139,23 @@ class ActivityUI:
         today=dt.date.fromisoformat(self.data['date']);mode=self.calendar_mode()
         first,last=self.current_calendar_range()
         history=self.data.get('daily_activity',{});started=self.data.get('activity_started',self.data['date'])
+        # Reserve a complete detail line even with six weeks and a focus timer.
+        compact = bottom < 460
+        top = 84 if compact else 119
+        if not compact:
+            self.text(14,89,self.data['date']+' · 完成日历',10,'#9aa4bd')
         for i,label in enumerate(('周','月','自定义')):
-            self.button(16+i*74,119,68,26,label,lambda m=label:self.set_calendar_mode(m),key='calendar-mode'+label,color='#83dfc2' if mode==label else '#9aa4bd')
-        self.button(w-90,119,32,26,'‹',lambda:self.move_calendar(1),key='calendar-prev')
-        self.button(w-52,119,32,26,'›',lambda:self.move_calendar(-1),key='calendar-next')
+            self.button(16+i*74,top,68,26,label,lambda m=label:self.set_calendar_mode(m),key='calendar-mode'+label,color='#83dfc2' if mode==label else '#9aa4bd')
+        self.button(w-90,top,32,26,'‹',lambda:self.move_calendar(1),key='calendar-prev')
+        self.button(w-52,top,32,26,'›',lambda:self.move_calendar(-1),key='calendar-next')
         if mode=='自定义':
             self.ensure_calendar_fields()
-            if not self.show_settings:self.calendar_range_frame.place(x=14,y=151,width=w-28,height=25)
-        else:self.text(16,155,f'{first:%Y.%m.%d} — {last:%Y.%m.%d}',9,'#eef0fa')
+            if not self.show_settings:self.calendar_range_frame.place(x=14,y=top+32,width=w-28,height=25)
+        else:self.text(16,top+36,f'{first:%Y.%m.%d} — {last:%Y.%m.%d}',9,'#eef0fa')
         counts=[len(v) for k,v in history.items() if first.isoformat()<=k<=last.isoformat()]
-        self.text(16,181,self.fit_text(f'完成 {sum(counts)} 项 · 活跃 {sum(n>0 for n in counts)} 天',w-110,8),8,'#83dfc2')
+        notice = self.toast_text if not self.undo_record else ''
+        summary = notice or f'完成 {sum(counts)} 步 · 活跃 {sum(n>0 for n in counts)} 天'
+        self.text(16,top+62,self.fit_text(summary,w-110,8),8,'#edc583' if notice else '#83dfc2')
         colors=['#202839','#175642','#23885d','#39b979','#83dfb0']
         custom=mode=='自定义'
         if custom:
@@ -138,39 +165,42 @@ class ActivityUI:
             self.calendar_page=page
             page_start=start+dt.timedelta(days=page*42)
             days=[page_start+dt.timedelta(days=i) for i in range(min(42,(last-page_start).days+1))]
-            self.text(w-16,181,f'{page+1}/{pages} 页',8,'#9aa4bd',anchor='ne')
+            self.text(w-16,top+62,f'{page+1}/{pages} 页',8,'#9aa4bd',anchor='ne')
             rows=(len(days)+6)//7
         else:
             days=[first+dt.timedelta(days=i) for i in range((last-first).days+1)]
             rows=1 if mode=='周' else (first.weekday()+len(days)+6)//7
         cell=(w-32)/7
-        row_height=min(34,max(12,(bottom-340)/max(1,rows)))
-        grid_bottom=218+rows*row_height
-        for i,label in enumerate('一二三四五六日'):self.text(16+i*cell+cell/2,200,label,8,'#9aa4bd',anchor='n')
+        grid_top=top+99
+        row_height=min(34,(bottom-grid_top-(64 if compact else 105))/rows)
+        grid_bottom=grid_top+rows*row_height
+        for i,label in enumerate('一二三四五六日'):self.text(16+i*cell+cell/2,top+81,label,8,'#9aa4bd',anchor='n')
         for i,day in enumerate(days):
             if day<first or day>last:continue
             key=day.isoformat();count=len(history.get(key,{}))
             index=i if custom else i+first.weekday()
-            x=16+(index%7)*cell;y=218+(index//7)*row_height;cw=cell-4;ch=row_height-3
+            x=16+(index%7)*cell;y=grid_top+(index//7)*row_height;cw=cell-4;ch=row_height-3
             known=started<=key<=self.data['date']
             outline='#ac9cff' if key==getattr(self,'calendar_selected',None) else ('#65718a' if day==today else '')
             self.canvas.create_rectangle(x,y,x+cw,y+ch,fill=colors[min(4,count)] if known else '#101522',outline=outline)
-            self.text(x+cw/2,y+ch/2,str(day.day),8,'#eef0fa' if known else '#69748a',anchor='center')
+            ink = '#0d241f' if known and count >= 3 else '#eef0fa' if known else '#8791a9'
+            self.text(x+cw/2,y+ch/2,str(day.day),8,ink,anchor='center')
             self.hit('day'+key,x,y,cw,ch,lambda d=key:self.select_calendar(d))
-        y=grid_bottom+10
-        for i,color in enumerate(colors):self.rect(16+i*14,y,10,10,color,r=2)
-        self.text(94,y,'少 → 多 · 每日任务完成数量',7,'#8791a9')
+        y=grid_bottom+6
+        if not compact:
+            for i,color in enumerate(colors):self.rect(16+i*14,y,10,10,color,r=2)
+            self.text(94,y,'少 → 多 · 当天完成步数',7,'#8791a9')
+            y+=24
         selected=getattr(self,'calendar_selected',None)
         visible_first=max(first,days[0]);visible_last=min(last,days[-1])
         if not selected or not visible_first.isoformat()<=selected<=visible_last.isoformat():
             selected=(today if visible_first<=today<=visible_last else visible_first).isoformat()
         entries=history.get(selected,{})
-        y+=25
-        label=f'{selected}  ·  {len(entries)} 项完成'
+        label=f'{selected}  ·  完成 {len(entries)} 步'
         if selected<started:label=f'{selected}  ·  尚未开始记录'
         elif selected>self.data['date']:label=f'{selected}  ·  尚未到来'
         self.text(16,y,self.fit_text(label,w-32,10,'bold'),10,'#eef0fa','bold')
-        self.show_calendar_details(selected,list(entries.values()),w,y+28,bottom)
+        self.show_calendar_details(selected,list(entries.values()),w,y+23,bottom)
 
     def show_calendar_details(self,selected,titles,w,top,bottom):
         import tkinter as tk

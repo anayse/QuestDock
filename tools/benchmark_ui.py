@@ -12,6 +12,8 @@ def run():
         app.DATA=Path(folder)/'save.json'
         a=App();a.root.update()
         a.data['tasks']=[app.task(f'任务 {i}',app.TYPES[0],'性能验证') for i in range(2000)]
+        a.kind="全部"
+        a.toggle_panel();a.root.update()
         a.render()
         hit=next(h for h in a.hits if h[0]=='new-task');before=a.draw_count
         start=time.perf_counter()

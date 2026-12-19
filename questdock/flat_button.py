@@ -15,22 +15,30 @@ class FlatButton(tk.Button):
         self.bind('<ButtonRelease-1>',self._release)
         self.bind('<KeyPress-space>',self._key_press)
         self.bind('<KeyRelease-space>',self._key_release)
+    def configure(self,cnf=None,**kwargs):
+        options=dict(cnf) if isinstance(cnf,dict) else {}
+        options.update(kwargs)
+        if 'bg' in options or 'background' in options:
+            self._base=options.get('bg',options.get('background'))
+        return super().configure(cnf,**kwargs)
+    config=configure
+
     def _key_press(self,e):
         if not self._down:self._press(e)
         return 'break'
     def _key_release(self,e):
-        invoke=self._down;self._down=False;self.configure(bg=self._base)
+        invoke=self._down;self._down=False;super().configure(bg=self._base)
         if invoke and str(self.cget('state'))!='disabled':self.invoke()
         return 'break'
     def _enter(self,e=None):
-        if str(self.cget('state'))!='disabled':self.configure(bg=self.cget('activebackground'))
-    def _leave(self,e=None):self.configure(bg=self._base)
+        if str(self.cget('state'))!='disabled':super().configure(bg=self.cget('activebackground'))
+    def _leave(self,e=None):super().configure(bg=self._base)
     def _press(self,e):
         if str(self.cget('state'))!='disabled':
-            self._down=True;self.configure(bg=self.cget('activebackground'))
+            self._down=True;super().configure(bg=self.cget('activebackground'))
         return 'break'
     def _release(self,e):
         invoke=self._down and 0<=e.x<self.winfo_width() and 0<=e.y<self.winfo_height()
-        self._down=False;self.configure(bg=self._base)
+        self._down=False;super().configure(bg=self._base)
         if invoke and str(self.cget('state'))!='disabled':self.invoke()
         return 'break'
