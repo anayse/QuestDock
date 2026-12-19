@@ -1,16 +1,39 @@
 """Release contents remain complete without invoking PyInstaller in this test."""
 import contextlib
+import hashlib
 import io
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
-from tools import release
+from tools import release, verify_published
 from installer.setup_launcher import PAYLOAD_FILES
 
 
 class ReleaseContentsTests(unittest.TestCase):
+    def test_live_download_is_checked_only_for_matching_release_assets(self):
+        tag='v'+release.VERSION
+        repo='example/QuestDock'
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            assets=[]
+            for name in ('QuestDock-Setup.exe',f'QuestDock-{tag}-Windows.zip','QuestDock-update.bin','SHA256SUMS.txt'):
+                body=b'MZ'+name.encode()
+                (folder/name).write_bytes(body)
+                assets.append(dict(name=name,state='uploaded',size=len(body),
+                    digest='sha256:'+hashlib.sha256(body).hexdigest(),
+                    browser_download_url=f'https://github.com/{repo}/releases/download/{tag}/{name}'))
+            data=dict(tag_name=tag,assets=assets)
+            with patch.object(verify_published,'download_release',return_value=folder/'QuestDock-update.bin') as download:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    verify_published.verify(data,repo,folder)
+                self.assertEqual(download.call_args.args[0]['url'],assets[2]['browser_download_url'])
+                assets[0]['digest']='sha256:'+'0'*64
+                with self.assertRaises(ValueError):verify_published.verify(data,repo,folder)
+                with self.assertRaises(ValueError):verify_published.verify(dict(data,tag_name='v0.0.0'),repo,folder)
+                download.assert_called_once()
+
     def test_license_and_language_navigation_files_are_distributed(self):
         with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as tmp:
             root=Path(tmp).resolve()

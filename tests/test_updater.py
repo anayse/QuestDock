@@ -1,9 +1,14 @@
 import hashlib
+import http.client
 import io
+import json
+import ssl
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
-from questdock.updater import repository,version_tuple,select_release,download_release
+from unittest.mock import Mock, call, patch
+from questdock.updater import repository,version_tuple,select_release,download_release,check_release
 from questdock.version import VERSION
 
 
@@ -37,7 +42,8 @@ class UpdateTests(unittest.TestCase):
             data=self.release();data['assets'][0][field]=value
             with self.assertRaises(ValueError):select_release(data,'anayse/QuestDock')
 
-    def test_verified_download_and_failure_do_not_replace_cached_exe(self):
+    @patch('questdock.updater.time.sleep',return_value=None)
+    def test_verified_download_and_failure_do_not_replace_cached_exe(self, sleep):
         good=b'MZtest application'
         release=select_release(self.release(body=good),'anayse/QuestDock')
         with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
@@ -47,6 +53,81 @@ class UpdateTests(unittest.TestCase):
                 with self.assertRaises(ValueError):download_release(release,folder,opener=lambda *a,**kw:io.BytesIO(bad))
                 self.assertEqual(path.read_bytes(),good)
                 self.assertFalse((path.parent/'QuestDock.download').exists())
+
+    @patch('questdock.updater.time.sleep')
+    def test_metadata_handshake_timeout_and_remote_disconnect(self,sleep):
+        data=self.release()
+        opener=Mock(side_effect=[urllib.error.URLError(TimeoutError('handshake')),
+                                http.client.RemoteDisconnected(),io.BytesIO(json.dumps(data).encode())])
+        status=[]
+        result=check_release('anayse/QuestDock',opener,on_status=status.append)
+        self.assertEqual(result['version'],data['tag_name'][1:])
+        self.assertEqual(sleep.call_args_list,[call(1),call(2)])
+        self.assertEqual(len(status),2)
+
+    def test_certificate_and_permanent_http_errors_do_not_retry(self):
+        for exc in [urllib.error.URLError(ssl.SSLCertVerificationError()),
+                    urllib.error.HTTPError('https://github.com',404,'missing',{},None)]:
+            opener=Mock(side_effect=exc)
+            with self.assertRaises(urllib.error.URLError):
+                check_release('anayse/QuestDock',opener)
+            self.assertEqual(opener.call_count,1)
+
+    @patch('questdock.updater.time.sleep')
+    def test_timeout_resumes_at_last_written_byte_and_checks_whole_file(self,sleep):
+        body=b'MZ12345678'
+        release=select_release(self.release(body=body),'anayse/QuestDock')
+        class Interrupted(io.BytesIO):
+            def read(self,n):
+                if self.tell():raise TimeoutError()
+                return super().read(n)
+        tail=io.BytesIO(body[4:])
+        tail.status=206
+        tail.headers={'Content-Range':'bytes 4-9/10'}
+        opener=Mock(side_effect=[Interrupted(body[:4]),tail])
+        status=[]
+        with tempfile.TemporaryDirectory() as tmp:
+            path=download_release(release,tmp,opener,on_status=status.append)
+            self.assertEqual(path.read_bytes(),body)
+        self.assertIsNone(opener.call_args_list[0].args[0].get_header('Range'))
+        self.assertEqual(opener.call_args_list[1].args[0].get_header('Range'),'bytes=4-')
+        self.assertIn('40%',status[0])
+        self.assertIn('重试',status[1])
+        self.assertIn('校验',status[-1])
+        sleep.assert_called_once_with(1)
+
+    @patch('questdock.updater.time.sleep')
+    def test_server_ignoring_range_replaces_partial_response(self,sleep):
+        body=b'MZ12345678'
+        release=select_release(self.release(body=body),'anayse/QuestDock')
+        opener=Mock(side_effect=[io.BytesIO(b'wrong'),io.BytesIO(body)])
+        with tempfile.TemporaryDirectory() as tmp:
+            path=download_release(release,tmp,opener)
+            self.assertEqual(path.read_bytes(),body)
+        self.assertEqual(opener.call_args.args[0].get_header('Range'),'bytes=5-')
+
+    @patch('questdock.updater.time.sleep')
+    def test_bad_resume_or_exhausted_retries_preserve_cached_file(self,sleep):
+        body=b'MZ12345678'
+        release=select_release(self.release(body=body),'anayse/QuestDock')
+        with tempfile.TemporaryDirectory() as tmp:
+            path=download_release(release,tmp,lambda *a,**kw:io.BytesIO(body))
+            path.write_bytes(b'MZcached')
+            for span,content in [('bytes 3-9/10',body[4:]),('bytes 4-9/11',body[4:]),
+                                 ('bytes 4-9/10',b'broken')]:
+                tail=io.BytesIO(content)
+                tail.status=206
+                tail.headers={'Content-Range':span}
+                opener=Mock(side_effect=[io.BytesIO(body[:4]),tail])
+                with self.assertRaises(ValueError):download_release(release,tmp,opener)
+                self.assertEqual(opener.call_count,2)
+                self.assertEqual(path.read_bytes(),b'MZcached')
+                self.assertFalse(path.with_suffix('.download').exists())
+            opener=Mock(side_effect=TimeoutError())
+            with self.assertRaisesRegex(ValueError,'多次中断'):download_release(release,tmp,opener)
+            self.assertEqual(opener.call_count,3)
+            self.assertEqual(path.read_bytes(),b'MZcached')
+            self.assertFalse(path.with_suffix('.download').exists())
 
     def test_non_executable_even_with_matching_hash_is_rejected(self):
         body=b'not an executable'

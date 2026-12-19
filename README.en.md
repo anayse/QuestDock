@@ -22,7 +22,7 @@ Tap the floating orb to plan your day, earn experience, and redeem rewards you c
 
 ---
 
-> **V1.4.2** The calendar now counts new steps across all task types. This release also improves compact date pickers and sidebar controls, and removes the duplicate update confirmation.
+> **V1.4.3** Update settings now show download progress. The app retries interrupted transfers and resumes from the last received byte when the server supports it.
 
 ## Keep progress in view
 
@@ -100,6 +100,7 @@ Task data stays on your computer:
 
 - **Application files and user data are separate.** Reinstalling, upgrading, and normal uninstallation preserve your task data. To change the installation directory, uninstall first, then install again.
 - **Automatic checks are on by default.** Existing opt-outs are preserved. Use **设置 → 版本与自动更新** to change this or check manually. After a verified download, confirm once to install and restart.
+- **Interrupted downloads** get up to two retries per attempt in clients running V1.4.3 or later. After you exit the app or all retries fail, the next check starts a fresh download.
 - **Previous releases remain available.** If an older client cannot update itself, quit it and run the latest installer.
 
 See the [user guide (中文)](docs/USER_GUIDE.md) for backups, migration, shortcuts, and troubleshooting. Release history is in the [changelog (中文)](CHANGELOG.md).

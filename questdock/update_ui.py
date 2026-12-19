@@ -56,12 +56,14 @@ class UpdateUI:
         self.update_busy=True;self.update_ready=None;self.update_status.set('正在检查更新…')
         from questdock.app import DATA
         folder=DATA.parent/'updates'
+        def progress(message):
+            self.update_result.put(('progress',message))
         def worker():
             try:
-                release=check_release(repo)
+                release=check_release(repo,on_status=progress)
                 if release is None:self.update_result.put(('current',None));return
-                self.update_result.put(('progress','发现 V'+release['version']+'，正在下载并校验…'))
-                staged=download_release(release,folder)
+                progress('发现 V'+release['version']+'，正在下载并校验…')
+                staged=download_release(release,folder,on_status=progress)
                 self.update_result.put(('ready',(release,staged)))
             except urllib.error.HTTPError as exc:
                 message={404:'仓库尚无正式 Release，或仓库不是公开仓库。',403:'GitHub 暂时限制请求，请稍后重试。'}.get(exc.code,f'GitHub 返回 HTTP {exc.code}。')
@@ -71,12 +73,18 @@ class UpdateUI:
         self.root.after(150,lambda:self.poll_update(silent))
 
     def poll_update(self,silent):
-        try:kind,value=self.update_result.get_nowait()
+        # Paint the newest status only. A fast transfer can queue 100 percentages
+        # between ticks and must not delay the installation prompt.
+        latest = None
+        try:
+            while True:
+                kind,value=self.update_result.get_nowait()
+                if kind!='progress':break
+                latest = value
         except queue.Empty:
+            if latest is not None:self.update_status.set(latest)
             if not self.closing:self.root.after(150,lambda:self.poll_update(silent))
             return
-        if kind=='progress':
-            self.update_status.set(value);self.root.after(150,lambda:self.poll_update(silent));return
         self.update_busy=False
         if kind=='ready':
             self.update_ready=value;self.update_status.set('V'+value[0]['version']+' 已下载并校验，可安装并重启。')

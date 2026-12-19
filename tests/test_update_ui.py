@@ -1,10 +1,46 @@
 """Update controls use disposable saves and never contact the network."""
+import queue
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock,patch
 from questdock.update_ui import UpdateUI
 from tests import test_desktop_shell
+
+
+class UpdateProgressTests(unittest.TestCase):
+    def setUp(self):
+        self.a=UpdateUI()
+        self.a.update_result=queue.Queue()
+        self.a.update_status=Mock()
+        self.a.root=Mock()
+        self.a.toast=Mock()
+        self.a.closing=False
+        self.a.update_busy=True
+        self.a.update_ready=None
+        for i in range(100):
+            self.a.update_result.put(('progress',f'{i}%'))
+
+    def test_paints_only_latest_progress(self):
+        self.a.poll_update(False)
+        self.a.update_status.set.assert_called_once_with('99%')
+        self.assertTrue(self.a.update_busy)
+        self.a.root.after.assert_called_once()
+
+    def test_ready_does_not_wait_for_progress_backlog(self):
+        ready=({'version':'2.0.0'},Path('QuestDock.exe'))
+        self.a.update_result.put(('ready',ready))
+        self.a.poll_update(False)
+        self.assertFalse(self.a.update_busy)
+        self.assertEqual(self.a.update_ready,ready)
+        self.a.root.after.assert_called_once_with(500,self.a.offer_update)
+
+    def test_error_after_progress_never_offers_install(self):
+        self.a.update_result.put(('error','网络中断'))
+        self.a.poll_update(False)
+        self.assertFalse(self.a.update_busy)
+        self.a.update_status.set.assert_called_once_with('网络中断')
+        self.a.root.after.assert_not_called()
 
 
 class InstallConfirmationTests(unittest.TestCase):

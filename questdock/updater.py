@@ -1,13 +1,19 @@
 """GitHub Releases checks and verified downloads; never touches user saves."""
 import hashlib
+import http.client
 import json
 import re
+import socket
+import ssl
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from questdock.version import VERSION
 
 
 MAX_DOWNLOAD=250*1024*1024
+RETRY_DELAYS=(1, 2)
 
 
 def version_tuple(value):
@@ -46,29 +52,92 @@ def select_release(data,repo,current=VERSION):
     return dict(version=tag.lstrip('vV'),url=url,sha256=digest[7:].lower(),size=size,notes=str(data.get('body') or '')[:4000])
 
 
-def check_release(repo,opener=urllib.request.urlopen):
+def _transient(exc):
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in (408, 500, 502, 503, 504)
+    if isinstance(exc, urllib.error.URLError):
+        exc = exc.reason
+    return isinstance(exc, (TimeoutError, ConnectionError, socket.gaierror,
+                            ssl.SSLEOFError, http.client.IncompleteRead))
+
+
+def _retry(operation, on_status):
+    """Only retry temporary network failures, on the update worker thread."""
+    for attempt in range(len(RETRY_DELAYS) + 1):
+        try:
+            return operation()
+        except (OSError, http.client.IncompleteRead) as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                exc.close()
+            if not _transient(exc):
+                raise
+            if attempt == len(RETRY_DELAYS):
+                raise ValueError('连接 GitHub 多次中断，请检查网络后重新检查更新。') from exc
+            delay = RETRY_DELAYS[attempt]
+            if on_status:
+                on_status(f'网络中断，{delay} 秒后重试（{attempt+1}/{len(RETRY_DELAYS)}）…')
+            time.sleep(delay)
+
+
+def check_release(repo,opener=urllib.request.urlopen,*,on_status=None):
     repo=repository(repo)
-    with opener(request(f'https://api.github.com/repos/{repo}/releases/latest'),timeout=15) as response:
-        raw=response.read(1024*1024+1)
+    def fetch():
+        with opener(request(f'https://api.github.com/repos/{repo}/releases/latest'),timeout=15) as response:
+            return response.read(1024*1024+1)
+    raw = _retry(fetch, on_status)
     if len(raw)>1024*1024:raise ValueError('更新信息过大。')
     return select_release(json.loads(raw),repo)
 
 
-def download_release(release,folder,opener=urllib.request.urlopen):
+def download_release(release,folder,opener=urllib.request.urlopen,*,on_status=None):
+    expected = release['size']
+    if not 0 < expected <= MAX_DOWNLOAD:
+        raise ValueError('安装包大小无效。')
     folder=Path(folder)/('v'+release['version']);folder.mkdir(parents=True,exist_ok=True)
     target=folder/'QuestDock.exe';temporary=folder/'QuestDock.download'
-    digest=hashlib.sha256();size=0;signature=b''
-    try:
-        with opener(request(release['url']),timeout=30) as response,temporary.open('wb') as output:
+
+    def transfer():
+        # Only resume bytes written by this invocation, never a stale partial file.
+        offset = output.tell()
+        req = request(release['url'])
+        req.add_header('Accept-Encoding', 'identity')
+        if 0 < offset < expected:
+            req.add_header('Range', f'bytes={offset}-')
+        with opener(req, timeout=30) as response:
+            status = getattr(response, 'status', 200)
+            if status == 206:
+                span = response.headers.get('Content-Range')
+                if not 0 < offset < expected or span != f'bytes {offset}-{expected-1}/{expected}':
+                    raise ValueError('服务器返回的续传范围与更新包不符。')
+            elif status == 200:
+                # Servers may ignore Range and return the entire file.
+                output.seek(0)
+                output.truncate()
+            else:
+                raise ValueError('更新服务器返回了意外的下载状态。')
+            last = -1
             while True:
-                chunk=response.read(128*1024)
-                if not chunk:break
-                if not signature:signature=chunk[:2]
-                size+=len(chunk)
-                if size>release['size'] or size>MAX_DOWNLOAD:raise ValueError('下载大小超出发布信息。')
-                digest.update(chunk);output.write(chunk)
-        if size!=release['size'] or digest.hexdigest()!=release['sha256'] or signature!=b'MZ':
-            raise ValueError('更新包校验失败，已取消更新。')
+                chunk = response.read(64*1024)
+                if not chunk:
+                    if output.tell() < expected:
+                        raise http.client.IncompleteRead(b'', expected - output.tell())
+                    return
+                if output.tell() + len(chunk) > expected:
+                    raise ValueError('下载大小超出发布信息。')
+                output.write(chunk)
+                percent = output.tell()*100//expected
+                if on_status and percent != last:
+                    on_status(f"正在下载 V{release['version']} · {percent}%" if percent < 100 else '正在校验更新包…')
+                    last = percent
+
+    try:
+        with temporary.open('w+b') as output:
+            _retry(transfer, on_status)
+            output.seek(0)
+            signature = output.read(2)
+            output.seek(0)
+            if signature != b'MZ' or hashlib.file_digest(output, 'sha256').hexdigest() != release['sha256']:
+                raise ValueError('更新包校验失败，已取消更新。')
         temporary.replace(target)
         return target
     finally:
