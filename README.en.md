@@ -22,7 +22,7 @@ Tap the floating orb to plan your day, earn experience, and redeem rewards you c
 
 ---
 
-> **V1.4.4** The orb and panel remember their screens independently. Calendars and dropdowns adapt as you resize the window. Interrupted downloads can resume through the GitHub release asset API.
+> **V1.4.5** If GitHub limits API requests, QuestDock checks the release manifest in the same repository and verifies the download size and SHA-256 before installation.
 
 ## Keep progress in view
 

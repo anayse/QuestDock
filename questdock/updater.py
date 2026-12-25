@@ -1,5 +1,7 @@
 """GitHub Releases checks and verified downloads; never touches user saves."""
 import hashlib
+import datetime
+import email.utils
 import http.client
 import json
 import re
@@ -8,12 +10,96 @@ import ssl
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from pathlib import Path
 from questdock.version import VERSION
 
 
 MAX_DOWNLOAD=250*1024*1024
 RETRY_DELAYS=(1, 2)
+_api_resume_at = 0
+
+
+def _retry_time(exc):
+    headers = exc.headers or {}
+    value = headers.get('Retry-After')
+    try:
+        if value:
+            return time.time()+int(value) if value.isdigit() else email.utils.parsedate_to_datetime(value).timestamp()
+        if headers.get('X-RateLimit-Remaining') == '0':
+            return int(headers.get('X-RateLimit-Reset', 0))
+    except (TypeError, ValueError, OverflowError, OSError):
+        pass
+    return 0
+
+
+def http_error_message(exc):
+    headers = exc.headers or {}
+    if exc.code in (403,429):
+        if exc.code==429 or headers.get('X-RateLimit-Remaining')=='0' or headers.get('Retry-After'):
+            when = _retry_time(exc)
+            if time.time() < when < time.time()+86400*7:
+                local = datetime.datetime.fromtimestamp(when).strftime('%m-%d %H:%M:%S')
+                return f'GitHub 请求受限（HTTP {exc.code}），请在本地时间 {local} 后重试。'
+            return f'GitHub 请求受限（HTTP {exc.code}），请稍后重试。'
+        return '访问被拒绝（HTTP 403），请检查仓库权限和网络代理。'
+    if exc.code==404:
+        return '未找到公开版本或发布文件（HTTP 404），请检查仓库地址。'
+    return f'GitHub 返回 HTTP {exc.code}。'
+
+
+def _verify_origin(response, repo):
+    # Never trust a checksum manifest redirected to another site or repository.
+    url = urlsplit(response.geturl())
+    if url.scheme == 'https' and url.netloc in ('release-assets.githubusercontent.com',
+                                                  'objects.githubusercontent.com'):
+        return
+    if url.scheme == 'https' and url.netloc == 'github.com' and url.path.startswith('/'+repo+'/releases/'):
+        return
+    raise ValueError('发布文件重定向到了不受信任的地址。')
+
+
+def _web_release(repo, opener, current):
+    base = f'https://github.com/{repo}/releases'
+    req = request(base+'/latest/download/SHA256SUMS.txt')
+    req.add_header('Accept','application/octet-stream')
+    req.add_header('Cache-Control','no-cache')
+    with opener(req,timeout=15) as response:
+        _verify_origin(response,repo)
+        raw = response.read(4097)
+    if len(raw)>4096:
+        raise ValueError('发布校验清单过大。')
+    files={}
+    for line in raw.decode('utf-8-sig').splitlines():
+        row = re.fullmatch(r'([0-9a-fA-F]{64})  ([A-Za-z0-9_.-]+)',line)
+        if not row or row[2] in files:
+            raise ValueError('发布校验清单格式错误。')
+        files[row[2]]=row[1].lower()
+    # The existing Windows ZIP name identifies the stable tag without an API call.
+    tags=[m[1] for name in files if (m:=re.fullmatch(r'QuestDock-(v[0-9]+[.][0-9]+[.][0-9]+)-Windows[.]zip',name))]
+    digest=files.get('QuestDock-update.bin')
+    if len(tags)!=1 or not digest or 'QuestDock-Setup.exe' not in files:
+        raise ValueError('校验清单缺少唯一版本号或必要的发布文件。')
+    tag=tags[0]
+    if version_tuple(tag)<=version_tuple(current):
+        return None
+    url=f'{base}/download/{tag}/QuestDock-update.bin'
+    req=request(url)
+    req.add_header('Accept','application/octet-stream')
+    req.add_header('Range','bytes=0-0')
+    req.add_header('Accept-Encoding','identity')
+    with opener(req,timeout=20) as response:
+        _verify_origin(response,repo)
+        if response.status==206:
+            span=re.fullmatch('bytes 0-0/([0-9]+)',response.headers.get('Content-Range',''))
+            size=span[1] if span else ''
+        elif response.status==200:
+            size=response.headers.get('Content-Length','')
+        else:
+            size=''
+    if not re.fullmatch('[0-9]{1,10}',size) or not 0<int(size)<=MAX_DOWNLOAD:
+        raise ValueError('无法确认更新组件大小，已停止下载。')
+    return dict(version=tag[1:],url=url,size=int(size),sha256=digest,notes='',via_web=True)
 
 
 def version_tuple(value):
@@ -67,7 +153,7 @@ def _transient(exc):
                             ssl.SSLEOFError, http.client.IncompleteRead))
 
 
-def _retry(operation, on_status):
+def _retry(operation, on_status, switch_route=None):
     """Only retry temporary network failures, on the update worker thread."""
     for attempt in range(len(RETRY_DELAYS) + 1):
         try:
@@ -75,6 +161,9 @@ def _retry(operation, on_status):
         except (OSError, http.client.IncompleteRead) as exc:
             if isinstance(exc, urllib.error.HTTPError):
                 exc.close()
+                if switch_route and attempt < len(RETRY_DELAYS) and switch_route(attempt,exc):
+                    if on_status:on_status('正在切换 GitHub 下载地址…')
+                    continue
             if not _transient(exc):
                 raise
             if attempt == len(RETRY_DELAYS):
@@ -85,14 +174,34 @@ def _retry(operation, on_status):
             time.sleep(delay)
 
 
-def check_release(repo,opener=urllib.request.urlopen,*,on_status=None):
+def check_release(repo,opener=urllib.request.urlopen,*,on_status=None,current=VERSION):
+    global _api_resume_at
     repo=repository(repo)
     def fetch(attempt):
         with opener(request(f'https://api.github.com/repos/{repo}/releases/latest'),timeout=15) as response:
             return response.read(1024*1024+1)
-    raw = _retry(fetch, on_status)
-    if len(raw)>1024*1024:raise ValueError('更新信息过大。')
-    return select_release(json.loads(raw),repo)
+    reason='GitHub API 暂停请求'
+    if time.time() >= _api_resume_at:
+        try:
+            raw = _retry(fetch, on_status)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (403,429,408,500,502,503,504):raise
+            reason=http_error_message(exc)
+            now=time.time()
+            _api_resume_at=min(now+7*86400,max(now+60,_retry_time(exc)+1))
+        except ValueError as exc:
+            if not _transient(exc.__cause__):raise
+            reason='GitHub API 连接中断'
+        else:
+            if len(raw)>1024*1024:raise ValueError('更新信息过大。')
+            return select_release(json.loads(raw),repo,current)
+    if on_status:on_status(reason+' 正在检查 GitHub 发布页…')
+    try:
+        return _retry(lambda _: _web_release(repo,opener,current),on_status)
+    except urllib.error.HTTPError as exc:
+        raise ValueError(reason+' 发布页检查失败：'+http_error_message(exc)) from exc
+    except (OSError,http.client.HTTPException) as exc:
+        raise ValueError(reason+' 无法连接 GitHub 发布页，请检查网络和代理。') from exc
 
 
 def download_release(release,folder,opener=urllib.request.urlopen,*,on_status=None):
@@ -102,18 +211,34 @@ def download_release(release,folder,opener=urllib.request.urlopen,*,on_status=No
     folder=Path(folder)/('v'+release['version']);folder.mkdir(parents=True,exist_ok=True)
     target=folder/'QuestDock.exe';temporary=folder/'QuestDock.download'
 
+    blocked_web=False
+    def switch_route(attempt,exc):
+        nonlocal blocked_web
+        global _api_resume_at
+        if not release.get('asset_api') or exc.code not in (403,429):
+            return False
+        if attempt==0 and time.time()>=_api_resume_at:
+            blocked_web=True
+            return True
+        if attempt==1 and exc.url.startswith('https://api.github.com/'):
+            now=time.time()
+            _api_resume_at=min(now+7*86400,max(now+60,_retry_time(exc)+1))
+            return not blocked_web
+        return False
+
     def transfer(attempt):
         # Only resume bytes written by this invocation, never a stale partial file.
         offset = output.tell()
         # Keep the same retry budget and checksum across both official routes.
-        alternate = attempt == 1 and release.get('asset_api')
+        alternate = (attempt == 1 or blocked_web) and time.time() >= _api_resume_at and release.get('asset_api')
         req = request(alternate or release['url'])
-        if alternate:
-            req.add_header('Accept','application/octet-stream')
+        req.add_header('Accept','application/octet-stream')
         req.add_header('Accept-Encoding', 'identity')
         if 0 < offset < expected:
             req.add_header('Range', f'bytes={offset}-')
         with opener(req, timeout=30) as response:
+            if release.get('via_web'):
+                _verify_origin(response,'/'.join(urlsplit(release['url']).path.split('/')[1:3]))
             status = getattr(response, 'status', 200)
             if status == 206:
                 span = response.headers.get('Content-Range')
@@ -142,7 +267,7 @@ def download_release(release,folder,opener=urllib.request.urlopen,*,on_status=No
 
     try:
         with temporary.open('w+b') as output:
-            _retry(transfer, on_status)
+            _retry(transfer, on_status, switch_route)
             output.seek(0)
             signature = output.read(2)
             output.seek(0)

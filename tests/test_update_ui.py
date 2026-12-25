@@ -2,6 +2,8 @@
 import queue
 import tempfile
 import unittest
+from urllib.error import HTTPError
+from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import Mock,patch
 from questdock.update_ui import UpdateUI
@@ -26,6 +28,23 @@ class UpdateProgressTests(unittest.TestCase):
         self.a.update_status.set.assert_called_once_with('99%')
         self.assertTrue(self.a.update_busy)
         self.a.root.after.assert_called_once()
+
+    def test_download_denial_is_not_reported_as_api_quota(self):
+        a=self.a
+        a.settings={}
+        a.update_busy=False
+        denied=HTTPError('https://github.com/',403,'denied',{},None)
+        with patch('questdock.update_ui.threading.Thread',
+                   side_effect=lambda **kw:SimpleNamespace(start=kw['target'])), \
+             patch('questdock.update_ui.check_release',return_value={'version':'2.0.0'}), \
+             patch('questdock.update_ui.download_release',side_effect=denied):
+            a.check_updates()
+            a.poll_update(False)
+        message=a.update_status.set.call_args.args[0]
+        self.assertIn('下载更新失败',message)
+        self.assertIn('拒绝',message)
+        self.assertNotIn('受限',message)
+        self.assertIsNone(a.update_ready)
 
     def test_ready_does_not_wait_for_progress_backlog(self):
         ready=({'version':'2.0.0'},Path('QuestDock.exe'))

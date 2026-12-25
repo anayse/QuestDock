@@ -10,7 +10,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 import urllib.error
-from questdock.updater import repository,check_release,download_release
+from questdock.updater import repository,check_release,download_release,http_error_message
 from questdock.version import VERSION,DISPLAY_VERSION,DEFAULT_UPDATE_REPOSITORY
 
 
@@ -59,16 +59,21 @@ class UpdateUI:
         def progress(message):
             self.update_result.put(('progress',message))
         def worker():
+            stage='检查版本'
             try:
                 release=check_release(repo,on_status=progress)
                 if release is None:self.update_result.put(('current',None));return
+                stage='下载更新'
                 progress('发现 V'+release['version']+'，正在下载并校验…')
                 staged=download_release(release,folder,on_status=progress)
                 self.update_result.put(('ready',(release,staged)))
             except urllib.error.HTTPError as exc:
-                message={404:'仓库尚无正式 Release，或仓库不是公开仓库。',403:'GitHub 暂时限制请求，请稍后重试。'}.get(exc.code,f'GitHub 返回 HTTP {exc.code}。')
-                self.update_result.put(('error',message))
-            except Exception as exc:self.update_result.put(('error','更新失败：'+str(exc)))
+                self.update_result.put(('error',stage+'失败：'+http_error_message(exc)))
+            except ValueError as exc:self.update_result.put(('error',stage+'失败：'+str(exc)))
+            except (urllib.error.URLError,ConnectionError,TimeoutError):
+                self.update_result.put(('error',stage+'失败，请检查网络、代理或证书设置。'))
+            except OSError:self.update_result.put(('error',stage+'失败，请检查磁盘空间与写入权限。'))
+            except Exception:self.update_result.put(('error',stage+'失败，请检查发布文件或稍后重试。'))
         threading.Thread(target=worker,daemon=True,name='QuestDock-update').start()
         self.root.after(150,lambda:self.poll_update(silent))
 
@@ -87,7 +92,8 @@ class UpdateUI:
             return
         self.update_busy=False
         if kind=='ready':
-            self.update_ready=value;self.update_status.set('V'+value[0]['version']+' 已下载并校验，可安装并重启。')
+            source='经 GitHub 发布页' if value[0].get('via_web') else ''
+            self.update_ready=value;self.update_status.set('V'+value[0]['version']+' 已'+source+'下载并校验，可安装并重启。')
             self.toast('新版已准备好，请在设置 → 版本与自动更新中安装')
             self.root.after(500,self.offer_update)
         elif kind=='current':self.update_status.set('当前已是最新正式版：'+DISPLAY_VERSION)
